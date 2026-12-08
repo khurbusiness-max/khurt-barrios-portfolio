@@ -343,17 +343,6 @@ function Heading({
   );
 }
 
-function ScrollProgress() {
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, { stiffness: 120, damping: 30, restDelta: 0.001 });
-  return (
-    <motion.div
-      style={{ scaleX }}
-      className="fixed inset-x-0 top-0 z-[70] h-[3px] origin-left bg-gradient-to-r from-gold/40 via-gold to-[#fff3b0] shadow-gold"
-    />
-  );
-}
-
 function CountUp({ value }: { value: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.6 });
@@ -1011,6 +1000,141 @@ function ScrollRevealText({ paragraphs }: { paragraphs: string[] }) {
   );
 }
 
+const RIBBON_PATH = "M20 0 C 34 90, 6 160, 20 250 S 34 410, 20 500 S 6 660, 20 750 S 34 910, 20 1000";
+
+function SideRibbon({ active }: { active: string }) {
+  const { scrollYProgress, scrollY } = useScroll();
+  const progress = useSpring(scrollYProgress, { stiffness: 40, damping: 22, mass: 0.8 });
+  const ribbonOpacity = useTransform(scrollY, [0, 250], [0, 1]);
+  const pathRef = useRef<SVGPathElement>(null);
+  const [head, setHead] = useState({ x: 50, y: 0 });
+  const [nodes, setNodes] = useState<{ id: string; label: string; at: number; x: number }[]>([]);
+
+  const pointAt = useCallback((t: number) => {
+    const path = pathRef.current;
+    if (!path) return { x: 50, y: t * 100 };
+    const len = path.getTotalLength();
+    const pt = path.getPointAtLength(len * Math.min(Math.max(t, 0), 1));
+    return { x: (pt.x / 40) * 100, y: pt.y / 10 };
+  }, []);
+
+  useEffect(() => {
+    const measure = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      if (max <= 0) return;
+      setNodes(
+        navItems.map((item) => {
+          const el = document.getElementById(item.href.slice(1));
+          const at = el ? Math.min(Math.max((el.offsetTop - 80) / max, 0), 1) : 0;
+          return { id: item.href.slice(1), label: item.label, at, x: pointAt(at).x };
+        })
+      );
+    };
+    measure();
+    const t = window.setTimeout(measure, 1500);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("resize", measure);
+    };
+  }, [pointAt]);
+
+  useEffect(() => progress.on("change", (v) => setHead(pointAt(v))), [progress, pointAt]);
+
+  return (
+    <motion.nav
+      aria-label="Section progress"
+      style={{ opacity: ribbonOpacity }}
+      className="pointer-events-none fixed left-3 top-1/2 z-40 hidden h-[72vh] w-10 -translate-y-1/2 lg:block xl:left-5"
+    >
+      <svg viewBox="0 0 40 1000" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
+        <defs>
+          <linearGradient id="ribbon-gold" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#9c7600" />
+            <stop offset="50%" stopColor="#ffc400" />
+            <stop offset="100%" stopColor="#fff3b0" />
+          </linearGradient>
+          <filter id="ribbon-glow" x="-200%" y="-10%" width="500%" height="120%">
+            <feGaussianBlur stdDeviation="3" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <path ref={pathRef} d={RIBBON_PATH} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        <motion.path
+          d={RIBBON_PATH}
+          fill="none"
+          stroke="url(#ribbon-gold)"
+          strokeWidth="3"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          filter="url(#ribbon-glow)"
+          style={{ pathLength: progress }}
+        />
+      </svg>
+
+      {nodes.map((node, i) => {
+        const isActive = active === node.id;
+        const passed = progress.get() >= node.at - 0.001;
+        return (
+          <a
+            key={node.id}
+            href={`#${node.id}`}
+            className="pointer-events-auto group absolute flex -translate-x-1/2 -translate-y-1/2 items-center"
+            style={{ left: `${node.x}%`, top: `${node.at * 100}%` }}
+            aria-label={node.label}
+          >
+            <motion.span
+              animate={{
+                scale: isActive ? 1 : 0.55,
+                backgroundColor: isActive || passed ? "#ffc400" : "rgba(255,255,255,0.25)",
+                boxShadow: isActive ? "0 0 0 5px rgba(255,196,0,0.15), 0 0 22px rgba(255,196,0,0.8)" : "0 0 0 0 rgba(0,0,0,0)",
+              }}
+              transition={{ duration: 0.9, ease: premiumEase }}
+              className="block h-3 w-3 rounded-full"
+            />
+            <AnimatePresence>
+              {isActive && (
+                <motion.span
+                  initial={{ opacity: 0, x: -10, filter: "blur(6px)" }}
+                  animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
+                  exit={{ opacity: 0, x: -10, filter: "blur(6px)" }}
+                  transition={{ duration: 0.9, ease: premiumEase }}
+                  className="absolute left-6 flex items-center gap-2 whitespace-nowrap rounded-full border border-gold/30 bg-black/70 px-3 py-1.5 backdrop-blur-md"
+                >
+                  <span className="text-[10px] font-black text-gold">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="h-px w-3 bg-gold/50" />
+                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white">{node.label}</span>
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </a>
+        );
+      })}
+
+      {/* Glowing comet head that rides the ribbon */}
+      <span
+        className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_10px_3px_rgba(255,196,0,0.9),0_0_30px_8px_rgba(255,196,0,0.4)]"
+        style={{ left: `${head.x}%`, top: `${head.y}%` }}
+      />
+    </motion.nav>
+  );
+}
+
+function MobileRibbon() {
+  const { scrollYProgress, scrollY } = useScroll();
+  const scaleY = useSpring(scrollYProgress, { stiffness: 40, damping: 22 });
+  const opacity = useTransform(scrollY, [0, 200], [0, 1]);
+  return (
+    <motion.div style={{ opacity }} className="pointer-events-none fixed bottom-0 left-1 top-0 z-40 w-[2px] lg:hidden">
+      <div className="absolute inset-0 bg-white/5" />
+      <motion.div style={{ scaleY }} className="absolute inset-0 origin-top bg-gradient-to-b from-gold/30 via-gold to-[#fff3b0] shadow-[0_0_10px_rgba(255,196,0,0.7)]" />
+    </motion.div>
+  );
+}
+
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
@@ -1073,7 +1197,8 @@ export default function Home() {
 
   return (
     <main className="noise luxury-bg min-h-screen overflow-hidden">
-      <ScrollProgress />
+      <SideRibbon active={active} />
+      <MobileRibbon />
       <VideoLightbox video={openVideo} onClose={closeVideo} />
 
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
