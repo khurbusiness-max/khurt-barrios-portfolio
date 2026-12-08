@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { motion, useReducedMotion, AnimatePresence, useScroll, useSpring, useInView, useMotionValue, useMotionValueEvent, useTransform, animate } from "framer-motion";
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
@@ -43,7 +42,6 @@ const navItems = [
   { label: "About", href: "#about" },
   { label: "Services", href: "#services" },
   { label: "Portfolio", href: "#portfolio" },
-  { label: "Samples", href: "#samples" },
   { label: "Experience", href: "#experience" },
   { label: "Testimonials", href: "#testimonials" },
   { label: "Contact", href: "#contact" },
@@ -107,6 +105,7 @@ interface PortfolioSlide {
   description: string;
   features: PortfolioFeature[];
   link: string;
+  results?: { value: string; label: string }[];
 }
 
 const portfolioSlides: PortfolioSlide[] = [
@@ -655,7 +654,8 @@ function ContactForm() {
     timeline: "",
     message: "",
   });
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<false | "inbox" | "mail">(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const set = (key: keyof typeof form) => (v: string) => {
     setError("");
@@ -665,20 +665,53 @@ function ContactForm() {
   const filled = Object.values(form).filter((v) => v.trim()).length;
   const progress = Math.round((filled / Object.keys(form).length) * 100);
 
-  const submit = (e: FormEvent<HTMLFormElement>) => {
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (sending) return;
     if (!form.projectType || !form.budget || !form.timeline) {
       setError("Pick a project type, budget and timeline so I can reply with a tailored plan.");
       return;
     }
-    const subject = encodeURIComponent(`New ${form.projectType} project — ${form.name}`);
-    const body = encodeURIComponent(
-      `Name: ${form.name}\nEmail: ${form.email}\nProject: ${form.projectType}\nBudget: ${form.budget}\nTimeline: ${form.timeline}\n\n${form.message}`
-    );
-    setSent(true);
-    window.setTimeout(() => {
-      window.location.href = `mailto:khurbusiness@gmail.com?subject=${subject}&body=${body}`;
-    }, 900);
+    const honeypot = (e.currentTarget.elements.namedItem("botcheck") as HTMLInputElement | null)?.checked;
+    if (honeypot) return;
+    const subjectText = `New ${form.projectType} project — ${form.name}`;
+    const bodyText = `Name: ${form.name}\nEmail: ${form.email}\nProject: ${form.projectType}\nBudget: ${form.budget}\nTimeline: ${form.timeline}\n\n${form.message}`;
+    const openMail = () => {
+      setSent("mail");
+      window.setTimeout(() => {
+        window.location.href = `mailto:khurbusiness@gmail.com?subject=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(bodyText)}`;
+      }, 900);
+    };
+
+    const key = process.env.NEXT_PUBLIC_WEB3FORMS_KEY;
+    if (!key) return openMail();
+
+    setSending(true);
+    try {
+      const res = await fetch("https://api.web3forms.com/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          access_key: key,
+          subject: subjectText,
+          from_name: "KB Media Website",
+          replyto: form.email,
+          name: form.name,
+          email: form.email,
+          project_type: form.projectType,
+          budget: form.budget,
+          timeline: form.timeline,
+          message: form.message,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success !== false) setSent("inbox");
+      else openMail();
+    } catch {
+      openMail();
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -714,6 +747,7 @@ function ContactForm() {
       </div>
 
       <form onSubmit={submit} className="relative mt-8 grid gap-6">
+        <input type="checkbox" name="botcheck" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
         <div className="grid gap-4 sm:grid-cols-2">
           <FloatingField label="Your name" value={form.name} onChange={set("name")} />
           <FloatingField label="Email address" type="email" value={form.email} onChange={set("email")} />
@@ -787,14 +821,15 @@ function ContactForm() {
           <Magnetic strength={0.25}>
           <motion.button
             type="submit"
+            disabled={sending}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             transition={{ duration: 0.6, ease: premiumEase }}
             className="btn-shine group inline-flex items-center justify-center gap-3 rounded-full bg-gradient-to-r from-[#ffd84d] via-gold to-[#e0a800] px-8 py-4 text-sm font-black uppercase tracking-wider text-black shadow-[0_10px_40px_-8px_rgba(255,196,0,0.6)]"
           >
-            Send Project Brief
+            {sending ? "Sending…" : "Send Project Brief"}
             <span className="grid h-7 w-7 place-items-center rounded-full bg-black/90 text-gold transition duration-700 group-hover:translate-x-1 group-hover:rotate-[-35deg]">
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className={`h-3.5 w-3.5 ${sending ? "animate-pulse" : ""}`} />
             </span>
           </motion.button>
           </Magnetic>
@@ -837,10 +872,12 @@ function ContactForm() {
               </motion.div>
               <h4 className="display-title mt-6 text-4xl uppercase">
                 <span className="metal-text">Brief </span>
-                <span className="gold-fill-text">Ready!</span>
+                <span className="gold-fill-text">{sent === "inbox" ? "Sent!" : "Ready!"}</span>
               </h4>
               <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-white/60">
-                Your email app is opening with everything filled in — just hit send and I&apos;ll get back to you within 24 hours.
+                {sent === "inbox"
+                  ? "Got it — your project brief is in my inbox. I'll reply with a tailored plan within 24 hours."
+                  : "Your email app is opening with everything filled in — just hit send and I'll get back to you within 24 hours."}
               </p>
               <button
                 onClick={() => {
@@ -856,6 +893,69 @@ function ContactForm() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function LazyVideo({ src, poster, className }: { src: string; poster?: string; className?: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const inView = useInView(ref, { margin: "200px 0px" });
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    if (inView) {
+      if (!v.src) v.src = src;
+      v.play().catch(() => {});
+    } else {
+      v.pause();
+    }
+  }, [inView, src]);
+  return <video ref={ref} poster={poster} muted loop playsInline preload="none" className={className} />;
+}
+
+function WhatsAppIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.27.49 1.7.63.72.23 1.37.2 1.88.12.58-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35M12.05 21.5h-.01a9.4 9.4 0 0 1-4.79-1.31l-.34-.2-3.56.93.95-3.47-.22-.36a9.4 9.4 0 0 1-1.44-5.01c0-5.2 4.23-9.43 9.44-9.43 2.52 0 4.89.98 6.67 2.77a9.37 9.37 0 0 1 2.76 6.67c0 5.2-4.24 9.43-9.44 9.43m8.03-17.46A11.3 11.3 0 0 0 12.05.7C5.79.7.7 5.79.7 12.04c0 2 .52 3.95 1.52 5.67L.6 23.3l5.73-1.5a11.3 11.3 0 0 0 5.72 1.46h.01c6.25 0 11.34-5.09 11.34-11.34 0-3.03-1.18-5.88-3.32-8.02"/>
+    </svg>
+  );
+}
+
+function FloatingContact({ hidden }: { hidden: boolean }) {
+  const { scrollY } = useScroll();
+  const [past, setPast] = useState(false);
+  useMotionValueEvent(scrollY, "change", (y) => setPast(y > 600));
+  const show = past && !hidden;
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.div
+          initial={{ opacity: 0, y: 30, scale: 0.9 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 30, scale: 0.9 }}
+          transition={{ duration: 0.8, ease: premiumEase }}
+          className="fixed bottom-5 right-5 z-[45] flex items-center gap-2 rounded-full border border-white/10 bg-[#0b0b0b]/80 p-1.5 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.9)] backdrop-blur-xl md:bottom-7 md:right-7"
+        >
+          <a
+            href="https://wa.me/639690135745?text=Hi%20Khurt!%20I%20saw%20your%20portfolio%20and%20I%27d%20like%20to%20talk%20about%20a%20project."
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Chat on WhatsApp"
+            data-cursor="Chat"
+            className="relative grid h-12 w-12 place-items-center rounded-full bg-[#25D366] text-white transition duration-500 hover:scale-105"
+          >
+            <span className="absolute inset-0 animate-ping rounded-full bg-[#25D366]/40 [animation-duration:2.6s]" />
+            <WhatsAppIcon className="relative h-6 w-6" />
+          </a>
+          <a
+            href="#contact"
+            className="btn-shine inline-flex h-12 items-center gap-2 rounded-full bg-gold px-4 text-[11px] md:px-5 md:text-xs font-black uppercase tracking-wider text-black transition duration-500 hover:shadow-gold-soft"
+          >
+            Start a Project
+            <ArrowRight className="h-4 w-4" />
+          </a>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -1484,7 +1584,23 @@ function SmartHeader({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ClosingCTA() {
+function KineticBand({
+  white,
+  gold,
+  outline,
+  cta,
+  href,
+  cursor,
+  compact = false,
+}: {
+  white: string;
+  gold: string;
+  outline: string;
+  cta: string;
+  href: string;
+  cursor: string;
+  compact?: boolean;
+}) {
   const ref = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
   const x1 = useTransform(scrollYProgress, [0, 1], ["8%", "-28%"]);
@@ -1492,30 +1608,30 @@ function ClosingCTA() {
   const scale = useTransform(scrollYProgress, [0.15, 0.5], [0.7, 1]);
   const glow = useTransform(scrollYProgress, [0.2, 0.5, 0.8], [0, 1, 0]);
   return (
-    <section ref={ref} className="relative overflow-hidden py-32 md:py-44">
+    <section ref={ref} className={`relative overflow-hidden ${compact ? "py-16 md:py-28" : "py-32 md:py-44"}`}>
       <motion.div
         style={{ opacity: glow }}
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[520px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold/15 blur-[160px]"
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[140px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold/15 blur-[70px] md:h-[520px] md:w-[900px] md:blur-[160px]"
       />
       <motion.p style={{ x: x1 }} className="display-title whitespace-nowrap text-[18vw] uppercase leading-[0.85] text-white">
-        Let&apos;s Work <span className="gold-fill-text gold-sheen">Together</span>
+        {white} <span className="gold-fill-text gold-sheen">{gold}</span>
       </motion.p>
       <motion.p
         style={{ x: x2 }}
         className="display-title whitespace-nowrap text-[18vw] uppercase leading-[0.85] text-transparent [-webkit-text-stroke:1px_rgba(255,196,0,0.45)]"
       >
-        Create · Edit · Convert · Create
+        {outline}
       </motion.p>
       <motion.div style={{ scale }} className="absolute inset-0 grid place-items-center">
         <Magnetic strength={0.4}>
           <a
-            href="#contact"
-            data-cursor="Let's go"
-            className="btn-shine group grid h-40 w-40 place-items-center rounded-full bg-gold text-center text-black shadow-[0_0_80px_rgba(255,196,0,0.45)] md:h-52 md:w-52"
+            href={href}
+            data-cursor={cursor}
+            className="btn-shine group grid h-24 w-24 place-items-center rounded-full bg-gold text-center text-black shadow-[0_0_60px_rgba(255,196,0,0.45)] sm:h-36 sm:w-36 md:h-52 md:w-52"
           >
             <span>
-              <ArrowUpRight className="mx-auto mb-2 h-8 w-8 transition duration-700 group-hover:rotate-45" />
-              <span className="block text-xs font-black uppercase tracking-[0.2em] md:text-sm">Start a project</span>
+              <ArrowUpRight className="mx-auto mb-1 h-5 w-5 transition duration-700 group-hover:rotate-45 md:mb-2 md:h-8 md:w-8" />
+              <span className="block px-2 text-[9px] font-black uppercase leading-tight tracking-[0.15em] sm:text-xs md:text-sm md:tracking-[0.2em]">{cta}</span>
             </span>
           </a>
         </Magnetic>
@@ -1549,25 +1665,8 @@ export default function Home() {
     mouseX.set((e.clientX - r.left) / r.width - 0.5);
     mouseY.set((e.clientY - r.top) / r.height - 0.5);
   };
-  const [slideDirection, setSlideDirection] = useState(1);
 
   const sectionIds = useMemo(() => navItems.map((item) => item.href.replace("#", "")), []);
-
-
-  const goToSlide = (index: number) => {
-    setSlideDirection(index > currentSlide ? 1 : -1);
-    setCurrentSlide(index);
-  };
-
-  const nextSlide = () => {
-    setSlideDirection(1);
-    setCurrentSlide((prev) => (prev + 1) % portfolioSlides.length);
-  };
-
-  const prevSlide = () => {
-    setSlideDirection(-1);
-    setCurrentSlide((prev) => (prev - 1 + portfolioSlides.length) % portfolioSlides.length);
-  };
 
   useEffect(() => {
     let raf = 0;
@@ -1601,6 +1700,7 @@ export default function Home() {
       <Intro onDone={finishIntro} />
       <CustomCursor />
       <SideRibbon active={active} />
+      <FloatingContact hidden={active === "contact" || menuOpen || !!openVideo} />
       <MobileRibbon />
       <VideoLightbox video={openVideo} onClose={closeVideo} />
 
@@ -1851,7 +1951,6 @@ export default function Home() {
                 src="/images/editing-setup.png"
                 alt="Working and editing setup"
                 fill
-                priority
                 sizes="28vw"
                 className="rounded-[8px] object-cover opacity-80"
               />
@@ -1881,6 +1980,17 @@ export default function Home() {
       </section>
 
       <Marquee items={["AI UGC Ads", "VSLs", "Claymation", "AI Podcasts", "Talking Objects", "2D Animation", "Skeleton Explainers", "AI Singing", "Web & App Builds"]} />
+
+      {/* ── OPENING KINETIC BAND ─────────────────────────────────────────── */}
+      <KineticBand
+        white="Scroll-Stopping"
+        gold="Content"
+        outline="AI UGC · Edits · Websites · AI UGC"
+        cta="See my work"
+        href="#portfolio"
+        cursor="Watch"
+        compact
+      />
 
       {/* ── ABOUT ─────────────────────────────────────────────────────────── */}
       <section id="about" className="relative px-5 py-24 md:px-8 xl:px-12">
@@ -1949,13 +2059,9 @@ export default function Home() {
                   <SpotlightCard className={`group h-full rounded-3xl ${featured ? "min-h-[460px]" : "min-h-[260px]"}`}>
                     {featured && (
                       <>
-                        <video
+                        <LazyVideo
                           src="/videos/ai-ugc-2.mp4"
-                          autoPlay
-                          muted
-                          loop
-                          playsInline
-                          preload="metadata"
+                          poster="/videos/ai-ugc-2.jpg"
                           className="absolute inset-0 h-full w-full rounded-3xl object-cover opacity-35 transition duration-[1500ms] group-hover:opacity-50"
                         />
                         <div className="absolute inset-0 rounded-3xl bg-gradient-to-tr from-[#070707] via-[#070707]/85 to-[#070707]/30" />
@@ -2015,183 +2121,218 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── PORTFOLIO SLIDER ──────────────────────────────────────────────── */}
+      {/* ── WORK: PORTFOLIO + SAMPLES (combined) ──────────────────────────── */}
       <section id="portfolio" className="relative px-5 py-24 md:px-8 xl:px-12">
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
-          <div className="pointer-events-none absolute right-[5%] top-1/2 h-[480px] w-[480px] -translate-y-1/2 rounded-full bg-gold/[0.06] blur-[140px]" />
+          <div className="pointer-events-none absolute right-[5%] top-40 h-[480px] w-[480px] rounded-full bg-gold/[0.06] blur-[140px]" />
+          <div className="pointer-events-none absolute bottom-40 left-[8%] h-[520px] w-[620px] rounded-full bg-gold/[0.05] blur-[150px]" />
         </Parallax>
-        <div className="relative mx-auto max-w-[1540px]">
-
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={currentSlide}
-              initial={{ opacity: 0, x: slideDirection * 56 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: slideDirection * -56 }}
-              transition={{ duration: 0.8, ease: premiumEase }}
-              className="mx-auto max-w-4xl text-center"
-            >
-              <div className="flex justify-center">
-                <SectionEyebrow>Portfolio</SectionEyebrow>
-              </div>
-              <div className="display-title text-6xl uppercase leading-[0.88] md:text-7xl xl:text-8xl">
-                <span className="metal-text block">{slide.titleWhite}</span>
-                <span className="gold-fill-text block">{slide.titleGold}</span>
-              </div>
-              <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-white/65">
-                {slide.description}
-              </p>
-              <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {slide.features.map((feature) => {
-                  const FeatureIcon = feature.icon;
-                  return (
-                    <div key={feature.title} className="flex gap-4 text-left">
-                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/10">
-                        <FeatureIcon className="h-4 w-4 text-gold" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-black uppercase tracking-wider text-white">{feature.title}</p>
-                        <p className="mt-0.5 text-sm leading-6 text-white/50">{feature.copy}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-10 flex justify-center">
-                <a
-                  href={slide.link}
-                  target={slide.link.startsWith("http") ? "_blank" : undefined}
-                  rel={slide.link.startsWith("http") ? "noopener noreferrer" : undefined}
-                  className="btn-shine inline-flex items-center gap-2 rounded-full border border-gold px-7 py-3.5 text-sm font-black uppercase text-gold transition hover:bg-gold hover:text-black"
-                >
-                  View Works
-                  <ArrowRight className="h-4 w-4" />
-                </a>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-
-          {/* Slider navigation */}
-          <div className="mt-10 flex justify-center">
-            <div className="inline-flex flex-col items-center gap-5">
-              <div className="flex items-center">
-                {portfolioSlides.map((_, i) => (
-                  <div key={i} className="flex items-center">
-                    <button
-                      onClick={() => goToSlide(i)}
-                      className={`text-sm font-black transition-colors ${
-                        i === currentSlide ? "text-gold" : "text-white/35 hover:text-white/65"
-                      }`}
-                    >
-                      {String(i + 1).padStart(2, "0")}
-                    </button>
-                    {i < portfolioSlides.length - 1 && (
-                      <span
-                        className={`mx-3 inline-block h-px w-10 transition-colors ${
-                          i < currentSlide ? "bg-gold/50" : "bg-white/20"
-                        }`}
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={prevSlide}
-                  className="flex items-center gap-3 rounded-full border border-white/20 px-6 py-3 text-sm font-black uppercase text-white transition hover:border-gold hover:text-gold"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  Prev
-                </button>
-                <button
-                  onClick={nextSlide}
-                  className="flex items-center gap-3 rounded-full border border-gold px-6 py-3 text-sm font-black uppercase text-gold transition hover:bg-gold hover:text-black"
-                >
-                  Next
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── AI CONTENT STYLES ─────────────────────────────────────────────── */}
-      <section id="samples" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
-          <div className="pointer-events-none absolute left-1/2 top-24 h-[520px] w-[720px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
-        </Parallax>
-        <div className="relative mx-auto max-w-[1540px]">
+        <div className="relative mx-auto max-w-[1400px]">
           <Reveal className="mx-auto max-w-4xl text-center">
             <div className="flex justify-center">
-              <SectionEyebrow>Sample Works</SectionEyebrow>
+              <SectionEyebrow>Selected Work</SectionEyebrow>
             </div>
-            <Heading white="AI Content" gold="Styles I Create" center />
+            <Heading white="Work That" gold="Performs" center />
             <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-white/60">
-              From AI UGC and VSLs to claymation, skeleton explainers, and AI podcasts — pick a style and watch the samples.
+              Four disciplines, one goal — content that stops the scroll and moves people to act. Pick a discipline, then watch the AI samples below.
             </p>
           </Reveal>
 
-          <div className="mt-10 flex flex-wrap justify-center gap-2.5">
-            {aiStyles.map((style) => (
-              <button
-                key={style.id}
-                onClick={() => setActiveStyle(style.id)}
-                className={`rounded-full border px-5 py-2.5 text-xs font-black uppercase tracking-wider transition ${
-                  activeStyle === style.id
-                    ? "border-gold bg-gold text-black shadow-gold-soft"
-                    : "border-white/15 text-white/70 hover:border-gold/60 hover:text-gold"
-                }`}
-              >
-                {style.title}
-              </button>
-            ))}
-          </div>
-
-          {aiStyles
-            .filter((style) => style.id === activeStyle)
-            .map((style) => (
-              <motion.div
-                key={style.id}
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.9, ease: premiumEase }}
-                className="mt-10"
-              >
-                <h3 className="display-title mb-8 text-center text-5xl uppercase md:text-6xl">
-                  <span className="metal-text">{style.title}</span>
-                </h3>
-                <div className={`mx-auto grid grid-cols-2 gap-4 md:gap-6 ${
-                  style.count === 4 ? "max-w-5xl lg:grid-cols-4" : style.count === 3 ? "max-w-4xl sm:grid-cols-3" : "max-w-xl"
-                }`}>
-                  {Array.from({ length: style.count }).map((_, i) => (
-                    <motion.div
-                      key={`${style.id}-${i + 1}`}
-                      initial={{ opacity: 0, y: 40, scale: 0.96 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ duration: 1.1, ease: premiumEase, delay: i * 0.16 }}
-                    >
-                      <StyleCard
-                        slug={`${style.id}-${i + 1}`}
-                        label={`${style.title} · Sample ${i + 1}`}
-                        hasVideo={videoSlugs.has(`${style.id}-${i + 1}`)}
-                        onOpen={(slug, label) => setOpenVideo({ slug, label })}
-                      />
-                    </motion.div>
-                  ))}
+          {/* Discipline showcase */}
+          <Reveal className="mt-14">
+            <div className="card-glow relative overflow-hidden rounded-[28px] bg-white/[0.02] backdrop-blur-sm">
+              <div className="grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)]">
+                {/* Discipline list */}
+                <div className="grid grid-cols-2 gap-2 p-3 lg:flex lg:flex-col lg:gap-1 lg:p-5">
+                  {portfolioSlides.map((item, i) => {
+                    const on = i === currentSlide;
+                    return (
+                      <button
+                        key={item.eyebrow}
+                        onClick={() => setCurrentSlide(i)}
+                        className={`group relative flex items-center gap-3 rounded-2xl px-4 py-3.5 text-left lg:gap-4 lg:px-5 transition-colors duration-700 lg:py-6 ${
+                          on ? "text-white" : "text-white/40 hover:text-white/75"
+                        }`}
+                      >
+                        {on && (
+                          <motion.span
+                            layoutId="work-active"
+                            transition={{ type: "spring", stiffness: 110, damping: 20 }}
+                            className="absolute inset-0 rounded-2xl border border-gold/25 bg-gradient-to-r from-gold/[0.12] via-gold/[0.04] to-transparent"
+                          />
+                        )}
+                        <span className={`relative text-xs font-black tabular-nums ${on ? "text-gold" : "text-white/30"}`}>
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                        <span className="display-title relative text-lg uppercase leading-[1.05] sm:text-2xl lg:whitespace-nowrap lg:text-4xl">
+                          {item.titleWhite} <span className={on ? "gold-fill-text" : ""}>{item.titleGold}</span>
+                        </span>
+                        <ArrowUpRight
+                          className={`relative ml-auto hidden h-5 w-5 transition duration-700 lg:block ${
+                            on ? "rotate-45 text-gold opacity-100" : "opacity-0 group-hover:opacity-60"
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
                 </div>
-              </motion.div>
-            ))}
 
-          <div className="mt-12 flex justify-center">
-            <a
-              href="#contact"
-              className="btn-shine inline-flex items-center gap-2 rounded-full border border-gold px-7 py-3.5 text-sm font-black uppercase text-gold transition hover:bg-gold hover:text-black"
-            >
-              Get Videos Like These
-              <ArrowRight className="h-4 w-4" />
-            </a>
+                {/* Active discipline detail */}
+                <div className="relative min-h-[420px] border-white/[0.06] p-6 md:p-10 lg:border-l">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={currentSlide}
+                      initial={{ opacity: 0, y: 24, filter: "blur(10px)" }}
+                      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                      exit={{ opacity: 0, y: -16, filter: "blur(10px)" }}
+                      transition={{ duration: 0.8, ease: premiumEase }}
+                    >
+                      <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-gold">{slide.eyebrow}</p>
+                      <p className="mt-4 max-w-xl text-lg leading-8 text-white/70">{slide.description}</p>
+                      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+                        {slide.features.map((feature, fi) => {
+                          const FeatureIcon = feature.icon;
+                          return (
+                            <motion.div
+                              key={feature.title}
+                              initial={{ opacity: 0, y: 16 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ duration: 0.8, ease: premiumEase, delay: 0.15 + fi * 0.08 }}
+                              className="flex gap-4 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4"
+                            >
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gold/30 bg-gold/10">
+                                <FeatureIcon className="h-4 w-4 text-gold" />
+                              </div>
+                              <div>
+                                <p className="text-sm font-black uppercase tracking-wider text-white">{feature.title}</p>
+                                <p className="mt-1 text-sm leading-6 text-white/50">{feature.copy}</p>
+                              </div>
+                            </motion.div>
+                          );
+                        })}
+                      </div>
+                      {slide.results && slide.results.length > 0 && (
+                        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                          {slide.results.map((r) => (
+                            <div key={r.label} className="rounded-2xl border border-gold/20 bg-gold/[0.04] px-4 py-5 text-center">
+                              <p className="display-title gold-fill-text text-4xl"><CountUp value={r.value} /></p>
+                              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-white/50">{r.label}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-8 flex flex-wrap items-center gap-4">
+                        <Magnetic>
+                          <a
+                            href={slide.link}
+                            target={slide.link.startsWith("http") ? "_blank" : undefined}
+                            rel={slide.link.startsWith("http") ? "noopener noreferrer" : undefined}
+                            data-cursor="View"
+                            className="btn-shine inline-flex items-center gap-2 rounded-full bg-gold px-7 py-3.5 text-sm font-black uppercase text-black shadow-gold-soft"
+                          >
+                            {slide.link.startsWith("http") ? "View Full Works" : "Start a Build"}
+                            <ArrowRight className="h-4 w-4" />
+                          </a>
+                        </Magnetic>
+                        <span className="text-xs font-bold uppercase tracking-[0.2em] text-white/30">
+                          {String(currentSlide + 1).padStart(2, "0")} / {String(portfolioSlides.length).padStart(2, "0")}
+                        </span>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              </div>
+            </div>
+          </Reveal>
+
+          {/* Samples */}
+          <div id="samples" className="scroll-mt-24 pt-24">
+            <Reveal className="flex flex-col items-center text-center">
+              <div className="flex items-center gap-4">
+                <span className="h-px w-12 bg-gradient-to-r from-transparent to-gold/60" />
+                <span className="text-[10px] font-bold uppercase tracking-[0.35em] text-gold">Sample Reel · 9 AI Styles</span>
+                <span className="h-px w-12 bg-gradient-to-l from-transparent to-gold/60" />
+              </div>
+              <h3 className="display-title mt-4 text-5xl uppercase md:text-7xl">
+                <span className="metal-text">Watch the </span>
+                <span className="gold-fill-text gold-sheen">Styles</span>
+              </h3>
+            </Reveal>
+
+            <div className="mx-auto mt-10 w-fit max-w-full">
+              <div className="flex flex-wrap justify-center gap-1.5 rounded-[28px] border border-white/[0.06] bg-white/[0.02] p-1.5 backdrop-blur-md">
+                {aiStyles.map((style) => {
+                  const on = activeStyle === style.id;
+                  return (
+                    <button
+                      key={style.id}
+                      onClick={() => setActiveStyle(style.id)}
+                      className={`relative rounded-full px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-colors duration-500 md:px-5 ${
+                        on ? "text-black" : "text-white/60 hover:text-white"
+                      }`}
+                    >
+                      {on && (
+                        <motion.span
+                          layoutId="style-pill"
+                          transition={{ type: "spring", stiffness: 120, damping: 20 }}
+                          className="absolute inset-0 rounded-full bg-gold shadow-[0_0_24px_rgba(255,196,0,0.4)]"
+                        />
+                      )}
+                      <span className="relative">{style.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <AnimatePresence mode="wait">
+              {aiStyles
+                .filter((style) => style.id === activeStyle)
+                .map((style) => (
+                  <motion.div
+                    key={style.id}
+                    initial={{ opacity: 0, y: 24 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -12 }}
+                    transition={{ duration: 0.7, ease: premiumEase }}
+                    className="mt-10"
+                  >
+                    <div
+                      className={`mx-auto grid grid-cols-2 gap-4 md:gap-6 ${
+                        style.count === 4 ? "max-w-5xl lg:grid-cols-4" : style.count === 3 ? "max-w-4xl sm:grid-cols-3" : "max-w-xl"
+                      }`}
+                    >
+                      {Array.from({ length: style.count }).map((_, i) => (
+                        <motion.div
+                          key={`${style.id}-${i + 1}`}
+                          initial={{ opacity: 0, y: 40, scale: 0.96 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{ duration: 1.1, ease: premiumEase, delay: i * 0.12 }}
+                        >
+                          <StyleCard
+                            slug={`${style.id}-${i + 1}`}
+                            label={`${style.title} · Sample ${i + 1}`}
+                            hasVideo={videoSlugs.has(`${style.id}-${i + 1}`)}
+                            onOpen={(slug, label) => setOpenVideo({ slug, label })}
+                          />
+                        </motion.div>
+                      ))}
+                    </div>
+                  </motion.div>
+                ))}
+            </AnimatePresence>
+
+            <div className="mt-12 flex justify-center">
+              <Magnetic>
+                <a
+                  href="#contact"
+                  className="btn-shine inline-flex items-center gap-2 rounded-full border border-gold px-7 py-3.5 text-sm font-black uppercase text-gold transition duration-500 hover:bg-gold hover:text-black"
+                >
+                  Get Videos Like These
+                  <ArrowRight className="h-4 w-4" />
+                </a>
+              </Magnetic>
+            </div>
           </div>
         </div>
       </section>
@@ -2294,7 +2435,14 @@ export default function Home() {
         </div>
       </section>
 
-      <ClosingCTA />
+      <KineticBand
+        white="Let's Work"
+        gold="Together"
+        outline="Create · Edit · Convert · Create"
+        cta="Start a project"
+        href="#contact"
+        cursor="Let's go"
+      />
 
       {/* ── CONTACT ───────────────────────────────────────────────────────── */}
       <section id="contact" className="relative px-5 py-28 md:px-8 xl:px-12">
