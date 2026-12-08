@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { motion, useReducedMotion, AnimatePresence } from "framer-motion";
+import { motion, useReducedMotion, AnimatePresence, useScroll, useSpring, useInView, animate } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,7 +28,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 // ─── DATA ─────────────────────────────────────────────────────────────────────
 
@@ -37,6 +37,7 @@ const navItems = [
   { label: "About", href: "#about" },
   { label: "Services", href: "#services" },
   { label: "Portfolio", href: "#portfolio" },
+  { label: "Samples", href: "#samples" },
   { label: "Experience", href: "#experience" },
   { label: "Testimonials", href: "#testimonials" },
   { label: "Contact", href: "#contact" },
@@ -155,6 +156,28 @@ const portfolioSlides: PortfolioSlide[] = [
   },
 ];
 
+// Slugs that have an uploaded, watermarked video in /public/videos
+const videoSlugs = new Set<string>([
+  "2d-animation-1", "2d-animation-2", "2d-animation-3", "ai-podcast-1", "ai-podcast-2",
+  "ai-podcast-3", "ai-podcast-4", "ai-singing-1", "ai-singing-2", "ai-singing-3",
+  "ai-ugc-1", "ai-ugc-2", "ai-ugc-3", "ai-ugc-4", "claymation-1",
+  "claymation-2", "claymation-3", "skeleton-1", "skeleton-2", "skeleton-3",
+  "talking-object-1", "talking-object-2", "vsl-1", "vsl-2", "vsl-3",
+  "zack-d-films-1", "zack-d-films-2",
+]);
+
+const aiStyles = [
+  { id: "ai-ugc", title: "AI UGC", count: 4 },
+  { id: "talking-object", title: "Talking Object", count: 3 },
+  { id: "vsl", title: "VSLs", count: 3 },
+  { id: "2d-animation", title: "2D Animation", count: 3 },
+  { id: "skeleton", title: "Skeleton", count: 3 },
+  { id: "zack-d-films", title: "3D Explainer", count: 2 },
+  { id: "ai-podcast", title: "AI Podcast", count: 4 },
+  { id: "ai-singing", title: "AI Singing", count: 3 },
+  { id: "claymation", title: "Claymation", count: 3 },
+];
+
 const brands = [
   { name: "SMDC", role: "Real Estate", logo: "/images/logos/smdc.png" },
   { name: "ABCLOTHING", role: "TikTok Ads", logo: "/images/logos/abclothing.png" },
@@ -248,9 +271,11 @@ const testimonials = [
 // ─── ANIMATION VARIANTS ────────────────────────────────────────────────────────
 
 const fadeUp = {
-  hidden: { opacity: 0, y: 42 },
-  visible: { opacity: 1, y: 0 },
+  hidden: { opacity: 0, y: 48, filter: "blur(10px)" },
+  visible: { opacity: 1, y: 0, filter: "blur(0px)" },
 };
+
+const premiumEase = [0.22, 1, 0.36, 1] as const;
 
 // ─── REUSABLE COMPONENTS ───────────────────────────────────────────────────────
 
@@ -270,7 +295,7 @@ function Reveal({
       initial="hidden"
       whileInView="visible"
       viewport={{ once: true, amount: 0.22 }}
-      transition={{ duration: prefersReducedMotion ? 0 : 0.65, ease: "easeOut", delay }}
+      transition={{ duration: prefersReducedMotion ? 0 : 0.9, ease: premiumEase, delay }}
       className={className}
     >
       {children}
@@ -306,12 +331,205 @@ function Heading({
   );
 }
 
+function ScrollProgress() {
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 120, damping: 30, restDelta: 0.001 });
+  return (
+    <motion.div
+      style={{ scaleX }}
+      className="fixed inset-x-0 top-0 z-[70] h-[3px] origin-left bg-gradient-to-r from-gold/40 via-gold to-[#fff3b0] shadow-gold"
+    />
+  );
+}
+
+function CountUp({ value }: { value: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const inView = useInView(ref, { once: true, amount: 0.6 });
+  const match = value.match(/^(\d+)(.*)$/);
+  const target = match ? parseInt(match[1], 10) : 0;
+  const suffix = match ? match[2] : value;
+  const [display, setDisplay] = useState(0);
+
+  useEffect(() => {
+    if (!inView || !match) return;
+    const controls = animate(0, target, {
+      duration: 1.8,
+      ease: premiumEase,
+      onUpdate: (v) => setDisplay(Math.round(v)),
+    });
+    return () => controls.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inView, target]);
+
+  return (
+    <span ref={ref}>
+      {match ? display : ""}
+      {suffix}
+    </span>
+  );
+}
+
+function Marquee({ items }: { items: string[] }) {
+  const row = [...items, ...items];
+  return (
+    <div className="relative overflow-hidden border-y border-gold/15 bg-black/40 py-5 [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]">
+      <div className="marquee-track flex w-max items-center gap-10">
+        {row.map((item, i) => (
+          <span key={i} className="flex items-center gap-10 whitespace-nowrap">
+            <span className="display-title text-3xl uppercase text-white/80 md:text-4xl">{item}</span>
+            <Sparkles className="h-5 w-5 text-gold" />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StyleCard({
+  slug,
+  label,
+  hasVideo,
+  onOpen,
+}: {
+  slug: string;
+  label: string;
+  hasVideo: boolean;
+  onOpen: (slug: string, label: string) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [hovering, setHovering] = useState(false);
+
+  const startPreview = () => {
+    setHovering(true);
+    const v = videoRef.current;
+    if (v) {
+      v.currentTime = 0;
+      v.play().catch(() => {});
+    }
+  };
+  const stopPreview = () => {
+    setHovering(false);
+    videoRef.current?.pause();
+  };
+
+  return (
+    <motion.button
+      type="button"
+      onClick={() => hasVideo && onOpen(slug, label)}
+      onMouseEnter={hasVideo ? startPreview : undefined}
+      onMouseLeave={hasVideo ? stopPreview : undefined}
+      whileHover={{ y: -8 }}
+      transition={{ duration: 0.35, ease: premiumEase }}
+      className="card-glow group relative block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-[#0d0d0d] text-left"
+      aria-label={hasVideo ? `Play ${label}` : label}
+    >
+      <Image
+        src={hasVideo ? `/videos/${slug}.jpg` : `/images/ai-styles/${slug}.webp`}
+        alt={label}
+        fill
+        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 22vw"
+        className="object-cover transition duration-700 group-hover:scale-105"
+      />
+      {hasVideo && (
+        <video
+          ref={videoRef}
+          src={`/videos/${slug}.mp4`}
+          muted
+          loop
+          playsInline
+          preload="none"
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${hovering ? "opacity-100" : "opacity-0"}`}
+        />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/5 to-black/20" />
+      <span
+        className={`absolute left-1/2 top-1/2 grid h-14 w-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/60 bg-black/40 backdrop-blur-md transition duration-500 group-hover:scale-110 group-hover:border-gold group-hover:bg-gold ${hovering ? "opacity-0" : "opacity-100"}`}
+      >
+        <span className="absolute inset-0 animate-ping rounded-full border border-gold/50" />
+        <Play className="h-5 w-5 translate-x-0.5 fill-white text-white group-hover:fill-black group-hover:text-black" />
+      </span>
+      <span className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-1 text-[8px] font-black uppercase tracking-[0.12em] sm:text-[10px] sm:tracking-[0.2em]">
+        <span className="truncate text-gold">Khurt Barrios</span>
+        <span className="shrink-0 rounded-full border border-white/25 px-2 py-0.5 text-white/70">Sample</span>
+      </span>
+    </motion.button>
+  );
+}
+
+function VideoLightbox({
+  video,
+  onClose,
+}: {
+  video: { slug: string; label: string } | null;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!video) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [video, onClose]);
+
+  return (
+    <AnimatePresence>
+      {video && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="fixed inset-0 z-[80] grid place-items-center bg-black/90 p-4 backdrop-blur-xl"
+        >
+          <motion.div
+            initial={{ scale: 0.9, y: 30, opacity: 0 }}
+            animate={{ scale: 1, y: 0, opacity: 1 }}
+            exit={{ scale: 0.95, y: 20, opacity: 0 }}
+            transition={{ duration: 0.45, ease: premiumEase }}
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-[380px]"
+          >
+            <button
+              onClick={onClose}
+              aria-label="Close video"
+              className="absolute -top-12 right-0 grid h-10 w-10 place-items-center rounded-full border border-gold/60 text-gold transition hover:bg-gold hover:text-black"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <div className="overflow-hidden rounded-2xl border border-gold/40 shadow-gold">
+              <video
+                src={`/videos/${video.slug}.mp4`}
+                poster={`/videos/${video.slug}.jpg`}
+                autoPlay
+                controls
+                playsInline
+                controlsList="nodownload"
+                onContextMenu={(e) => e.preventDefault()}
+                className="aspect-[9/16] max-h-[80vh] w-full bg-black object-contain"
+              />
+            </div>
+            <p className="mt-4 text-center text-xs font-black uppercase tracking-[0.25em] text-gold">
+              {video.label}
+            </p>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
   const [active, setActive] = useState("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [activeStyle, setActiveStyle] = useState(aiStyles[0].id);
+  const [openVideo, setOpenVideo] = useState<{ slug: string; label: string } | null>(null);
+  const closeVideo = useCallback(() => setOpenVideo(null), []);
   const [slideDirection, setSlideDirection] = useState(1);
   const [contactForm, setContactForm] = useState({
     name: "",
@@ -367,6 +585,8 @@ export default function Home() {
 
   return (
     <main className="noise luxury-bg min-h-screen overflow-hidden">
+      <ScrollProgress />
+      <VideoLightbox video={openVideo} onClose={closeVideo} />
 
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
       <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-[#050505]/88 backdrop-blur-xl">
@@ -401,7 +621,7 @@ export default function Home() {
 
           <a
             href="#contact"
-            className="hidden items-center gap-2 rounded-full border border-gold px-7 py-3 text-sm font-black uppercase text-gold shadow-gold-soft transition hover:bg-gold hover:text-black lg:inline-flex"
+            className="btn-shine hidden items-center gap-2 rounded-full border border-gold px-7 py-3 text-sm font-black uppercase text-gold shadow-gold-soft transition hover:bg-gold hover:text-black lg:inline-flex"
           >
             Work With Me
             <Send className="h-4 w-4" />
@@ -438,13 +658,17 @@ export default function Home() {
           <Image src="/images/editing-setup.png" alt="" fill priority className="object-cover object-right" />
         </div>
         <div className="absolute inset-0 bg-[linear-gradient(90deg,#050505_0%,rgba(5,5,5,0.88)_34%,rgba(5,5,5,0.40)_67%,#050505_100%)]" />
-        <div className="absolute left-[46%] top-[24%] h-80 w-80 rounded-full bg-gold/25 blur-[90px]" />
+        <motion.div
+          className="absolute left-[46%] top-[24%] h-80 w-80 rounded-full bg-gold/25 blur-[90px]"
+          animate={{ scale: [1, 1.2, 1], opacity: [0.7, 1, 0.7] }}
+          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+        />
 
         <div className="relative z-10 mx-auto grid max-w-[1540px] items-start px-5 pt-8 md:px-8 xl:px-12">
           <div className="grid items-center gap-8 lg:grid-cols-[0.96fr_1.18fr_0.86fr]">
 
             {/* Left — copy */}
-            <Reveal className="relative z-20 max-w-3xl">
+            <Reveal className="relative z-40 max-w-3xl">
               <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-gold backdrop-blur-sm">
                 <Sparkles className="h-3 w-3" />
                 AI UGC · Video Editing · Web &amp; Apps
@@ -453,20 +677,33 @@ export default function Home() {
                 Hey, I&apos;m
               </p>
               <h1 className="display-title text-[5.8rem] uppercase leading-[0.82] md:text-[9rem] xl:text-[12.5rem]">
-                <span className="metal-text block">Khurt</span>
-                <span className="gold-fill-text block">Barrios</span>
+                {[
+                  { text: "Khurt", cls: "metal-text" },
+                  { text: "Barrios", cls: "gold-fill-text" },
+                ].map((line, i) => (
+                  <span key={line.text} className="block overflow-hidden pb-1">
+                    <motion.span
+                      className={`${line.cls} block`}
+                      initial={{ y: "110%" }}
+                      animate={{ y: 0 }}
+                      transition={{ duration: 1.1, ease: premiumEase, delay: 0.2 + i * 0.14 }}
+                    >
+                      {line.text}
+                    </motion.span>
+                  </span>
+                ))}
               </h1>
               <p className="mt-4 text-lg font-black uppercase text-white md:text-xl">
                 Video Editor <span className="mx-2 text-gold">•</span> AI Content Creator <span className="mx-2 text-gold">•</span> Web Developer
               </p>
               <div className="my-5 h-px max-w-xl bg-gradient-to-r from-gold to-transparent" />
-              <p className="max-w-xl text-base leading-8 text-white/70 md:text-lg">
+              <p className="max-w-xl text-base leading-8 text-white/70 md:text-lg lg:max-w-md">
                 I create high-retention AI UGC ads, cinematic content, and conversion-focused websites designed to capture attention and drive real results.
               </p>
               <div className="mt-8 flex flex-col gap-4 sm:flex-row">
                 <a
                   href="#portfolio"
-                  className="inline-flex items-center justify-center gap-3 rounded-[8px] bg-gold px-8 py-4 text-sm font-black uppercase text-black shadow-gold transition hover:-translate-y-1"
+                  className="btn-shine inline-flex items-center justify-center gap-3 rounded-[8px] bg-gold px-8 py-4 text-sm font-black uppercase text-black shadow-gold transition hover:-translate-y-1 hover:shadow-[0_0_50px_rgba(255,196,0,0.45)]"
                 >
                   <Play className="h-5 w-5 fill-current" />
                   View Portfolio
@@ -492,17 +729,59 @@ export default function Home() {
             </Reveal>
 
             {/* Center — portrait */}
-            <div className="relative z-30 mx-auto h-64 w-full max-w-[300px] sm:h-80 sm:max-w-[380px] md:h-[440px] md:max-w-[480px] lg:h-[520px] lg:-ml-28 lg:max-w-[520px] xl:-ml-36 xl:h-[680px] xl:max-w-[640px]">
-              <div className="absolute inset-x-12 bottom-10 top-10 rounded-full bg-gold/28 blur-[68px]" />
-              <Image
-                src="/images/khurt-portrait.png"
-                alt="Khurt Barrios professional portrait"
-                fill
-                priority
-                sizes="(max-width: 1024px) 80vw, 42vw"
-                className="portrait-shadow object-contain object-bottom"
-              />
-            </div>
+            <motion.div
+              initial={{ opacity: 0, y: 60, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 1.2, ease: premiumEase, delay: 0.35 }}
+              className="relative z-30 mx-auto h-64 w-full max-w-[300px] sm:h-80 sm:max-w-[380px] md:h-[440px] md:max-w-[480px] lg:h-[520px] lg:-ml-20 lg:max-w-[520px] xl:-ml-28 xl:h-[680px] xl:max-w-[640px]"
+            >
+              {/* Spotlight + rotating gold halo behind the portrait */}
+              <div className="absolute inset-x-8 bottom-16 top-6 rounded-full bg-gold/25 blur-[80px]" />
+              <div className="absolute left-1/2 top-[6%] aspect-square w-[78%] -translate-x-1/2">
+                <motion.div
+                  className="absolute inset-0 rounded-full [background:conic-gradient(from_0deg,transparent_0deg,rgba(255,196,0,0.9)_70deg,transparent_140deg,transparent_220deg,rgba(255,232,137,0.7)_290deg,transparent_360deg)] [mask:radial-gradient(farthest-side,transparent_calc(100%-2px),#000_calc(100%-1px))]"
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 14, repeat: Infinity, ease: "linear" }}
+                />
+                <div className="absolute inset-[7%] rounded-full border border-gold/15" />
+                <div className="absolute inset-[14%] rounded-full bg-[radial-gradient(circle_at_50%_40%,rgba(255,196,0,0.22),rgba(5,5,5,0)_70%)]" />
+              </div>
+
+              {/* Portrait — soft-faded edges so it melts into the scene */}
+              <motion.div
+                className="portrait-mask absolute inset-0"
+                animate={{ y: [0, -8, 0] }}
+                transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
+              >
+                <Image
+                  src="/images/khurt-portrait.png"
+                  alt="Khurt Barrios professional portrait"
+                  fill
+                  priority
+                  sizes="(max-width: 1024px) 80vw, 42vw"
+                  className="portrait-shadow object-contain object-bottom"
+                />
+              </motion.div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#050505] via-[#050505]/70 to-transparent" />
+
+              {/* Floating glass badges */}
+              <motion.div
+                className="glass-card absolute right-[4%] top-[26%] hidden items-center gap-2 rounded-full px-4 py-2 sm:flex"
+                animate={{ y: [0, -10, 0] }}
+                transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
+              >
+                <Sparkles className="h-4 w-4 text-gold" />
+                <span className="text-[11px] font-black uppercase tracking-wider text-white">AI UGC Ads</span>
+              </motion.div>
+              <motion.div
+                className="glass-card absolute bottom-[18%] right-0 hidden items-center gap-2 rounded-full px-4 py-2 sm:flex"
+                animate={{ y: [0, 10, 0] }}
+                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 0.8 }}
+              >
+                <Star className="h-4 w-4 fill-gold text-gold" />
+                <span className="text-[11px] font-black uppercase tracking-wider text-white">5.0 Client Rating</span>
+              </motion.div>
+            </motion.div>
 
             {/* Right — card */}
             <Reveal className="relative z-10 hidden min-h-[470px] items-end lg:flex" delay={0.15}>
@@ -540,6 +819,8 @@ export default function Home() {
         </div>
       </section>
 
+      <Marquee items={["AI UGC Ads", "VSLs", "Claymation", "AI Podcasts", "Talking Objects", "2D Animation", "Skeleton Explainers", "AI Singing", "Web & App Builds"]} />
+
       {/* ── ABOUT ─────────────────────────────────────────────────────────── */}
       <section id="about" className="relative px-5 py-24 md:px-8 xl:px-12">
         <div className="mx-auto max-w-[1540px]">
@@ -571,9 +852,9 @@ export default function Home() {
               const Icon = stat.icon;
               return (
                 <Reveal key={stat.label} delay={index * 0.06}>
-                  <div className="glass-card rounded-[8px] p-7">
+                  <div className="card-glow glass-card h-full rounded-[8px] p-7 transition duration-500 hover:-translate-y-1">
                     <Icon className="mb-5 h-10 w-10 text-gold" />
-                    <p className="text-5xl font-black text-gold">{stat.value}</p>
+                    <p className="text-5xl font-black text-gold"><CountUp value={stat.value} /></p>
                     <p className="mt-2 text-sm font-bold uppercase tracking-widest text-white/55">
                       {stat.label}
                     </p>
@@ -603,7 +884,7 @@ export default function Home() {
                 <Reveal key={service.title} delay={index * 0.05}>
                   <motion.div
                     whileHover={{ y: -7 }}
-                    className="group relative h-full rounded-[8px] glass-card p-8 transition hover:shadow-gold"
+                    className="card-glow group relative h-full rounded-[8px] glass-card p-8 transition hover:shadow-gold"
                   >
                     {service.badge && (
                       <span className="absolute right-5 top-5 rounded-full bg-gold px-3 py-1 text-[10px] font-black uppercase tracking-wider text-black">
@@ -666,7 +947,7 @@ export default function Home() {
                   href={slide.link}
                   target={slide.link.startsWith("http") ? "_blank" : undefined}
                   rel={slide.link.startsWith("http") ? "noopener noreferrer" : undefined}
-                  className="inline-flex items-center gap-2 rounded-full border border-gold px-7 py-3.5 text-sm font-black uppercase text-gold transition hover:bg-gold hover:text-black"
+                  className="btn-shine inline-flex items-center gap-2 rounded-full border border-gold px-7 py-3.5 text-sm font-black uppercase text-gold transition hover:bg-gold hover:text-black"
                 >
                   View Works
                   <ArrowRight className="h-4 w-4" />
@@ -721,6 +1002,83 @@ export default function Home() {
         </div>
       </section>
 
+      {/* ── AI CONTENT STYLES ─────────────────────────────────────────────── */}
+      <section id="samples" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(255,196,0,0.08),transparent_36rem)]" />
+        <div className="relative mx-auto max-w-[1540px]">
+          <Reveal className="mx-auto max-w-4xl text-center">
+            <div className="flex justify-center">
+              <SectionEyebrow>Sample Works</SectionEyebrow>
+            </div>
+            <Heading white="AI Content" gold="Styles I Create" center />
+            <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-white/60">
+              From AI UGC and VSLs to claymation, skeleton explainers, and AI podcasts — pick a style and watch the samples.
+            </p>
+          </Reveal>
+
+          <div className="mt-10 flex flex-wrap justify-center gap-2.5">
+            {aiStyles.map((style) => (
+              <button
+                key={style.id}
+                onClick={() => setActiveStyle(style.id)}
+                className={`rounded-full border px-5 py-2.5 text-xs font-black uppercase tracking-wider transition ${
+                  activeStyle === style.id
+                    ? "border-gold bg-gold text-black shadow-gold-soft"
+                    : "border-white/15 text-white/70 hover:border-gold/60 hover:text-gold"
+                }`}
+              >
+                {style.title}
+              </button>
+            ))}
+          </div>
+
+          {aiStyles
+            .filter((style) => style.id === activeStyle)
+            .map((style) => (
+              <motion.div
+                key={style.id}
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4 }}
+                className="mt-10"
+              >
+                <h3 className="display-title mb-8 text-center text-5xl uppercase md:text-6xl">
+                  <span className="metal-text">{style.title}</span>
+                </h3>
+                <div className={`mx-auto grid grid-cols-2 gap-4 md:gap-6 ${
+                  style.count === 4 ? "max-w-5xl lg:grid-cols-4" : style.count === 3 ? "max-w-4xl sm:grid-cols-3" : "max-w-xl"
+                }`}>
+                  {Array.from({ length: style.count }).map((_, i) => (
+                    <motion.div
+                      key={`${style.id}-${i + 1}`}
+                      initial={{ opacity: 0, y: 40, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.6, ease: premiumEase, delay: i * 0.08 }}
+                    >
+                      <StyleCard
+                        slug={`${style.id}-${i + 1}`}
+                        label={`${style.title} · Sample ${i + 1}`}
+                        hasVideo={videoSlugs.has(`${style.id}-${i + 1}`)}
+                        onOpen={(slug, label) => setOpenVideo({ slug, label })}
+                      />
+                    </motion.div>
+                  ))}
+                </div>
+              </motion.div>
+            ))}
+
+          <div className="mt-12 flex justify-center">
+            <a
+              href="#contact"
+              className="btn-shine inline-flex items-center gap-2 rounded-full border border-gold px-7 py-3.5 text-sm font-black uppercase text-gold transition hover:bg-gold hover:text-black"
+            >
+              Get Videos Like These
+              <ArrowRight className="h-4 w-4" />
+            </a>
+          </div>
+        </div>
+      </section>
+
       {/* ── EXPERIENCE ────────────────────────────────────────────────────── */}
       <section id="experience" className="relative px-5 py-24 md:px-8 xl:px-12">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(255,196,0,0.12),transparent_28rem)]" />
@@ -738,7 +1096,7 @@ export default function Home() {
                   return (
                     <div key={stat.label} className="rounded-[8px] border border-gold/20 bg-black/30 p-5">
                       <Icon className="mb-3 h-7 w-7 text-gold" />
-                      <p className="text-4xl font-black text-white">{stat.value}</p>
+                      <p className="text-4xl font-black text-white"><CountUp value={stat.value} /></p>
                       <p className="mt-1 text-xs font-bold uppercase tracking-widest text-white/50">
                         {stat.label}
                       </p>
@@ -992,7 +1350,7 @@ export default function Home() {
 
                 <button
                   type="submit"
-                  className="mt-2 inline-flex items-center justify-center gap-3 rounded-[8px] bg-gold px-8 py-4 font-black uppercase text-black shadow-gold transition hover:-translate-y-1"
+                  className="btn-shine mt-2 inline-flex items-center justify-center gap-3 rounded-[8px] bg-gold px-8 py-4 font-black uppercase text-black shadow-gold transition hover:-translate-y-1"
                 >
                   Send Message
                   <Send className="h-5 w-5" />

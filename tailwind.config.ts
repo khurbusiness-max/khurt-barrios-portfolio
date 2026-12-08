@@ -13,8 +13,8 @@ const config: Config = {
         ink: "#0B0B0B"
       },
       fontFamily: {
-        sans: ["Arial", "Helvetica", "sans-serif"],
-        display: ["Impact", "Arial Narrow", "sans-serif"]
+        sans: ["var(--font-body)", "Arial", "Helvetica", "sans-serif"],
+        display: ["var(--font-display)", "Impact", "Arial Narrow", "sans-serif"]
       },
       boxShadow: {
         gold: "0 0 35px rgba(255, 196, 0, 0.28)",
