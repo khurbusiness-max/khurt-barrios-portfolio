@@ -1178,19 +1178,59 @@ declare global {
   }
 }
 
+function scrollToSection(id: string, immediate = false) {
+  const el = id === "home" || id === "" ? null : document.getElementById(id);
+  const target = el ? el : 0;
+  if (window.__lenis) {
+    window.__lenis.scrollTo(target, { offset: el ? -80 : 0, duration: 1.8, immediate });
+  } else {
+    const top = el ? el.getBoundingClientRect().top + window.scrollY - 80 : 0;
+    window.scrollTo({ top, behavior: immediate ? "auto" : "smooth" });
+  }
+}
+
+function cleanUrl() {
+  if (window.location.hash) {
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+}
+
 function useSmoothScroll() {
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const lenis = new Lenis({
-      duration: 1.35,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-      anchors: { offset: -80, duration: 1.8 },
-      autoRaf: true,
-    });
-    window.__lenis = lenis;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const lenis = reduced
+      ? null
+      : new Lenis({
+          duration: 1.35,
+          easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+          smoothWheel: true,
+          autoRaf: true,
+        });
+    if (lenis) window.__lenis = lenis;
+
+    // In-page links scroll smoothly without adding "#section" to the address bar.
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const a = (e.target as HTMLElement | null)?.closest?.('a[href^="#"]') as HTMLAnchorElement | null;
+      if (!a) return;
+      e.preventDefault();
+      scrollToSection(a.getAttribute("href")!.slice(1));
+      cleanUrl();
+    };
+    document.addEventListener("click", onClick);
+
+    // Old shared links (e.g. /#contact) still land on the right section, then the URL is cleaned.
+    const initial = window.location.hash.slice(1);
+    let t: ReturnType<typeof setTimeout> | undefined;
+    if (initial) {
+      cleanUrl();
+      t = setTimeout(() => scrollToSection(decodeURIComponent(initial)), 400);
+    }
+
     return () => {
-      lenis.destroy();
+      document.removeEventListener("click", onClick);
+      if (t) clearTimeout(t);
+      lenis?.destroy();
       window.__lenis = undefined;
     };
   }, []);
