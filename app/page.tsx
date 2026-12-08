@@ -1,13 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { motion, useReducedMotion, AnimatePresence, useScroll, useSpring, useInView, animate } from "framer-motion";
+import { motion, useReducedMotion, AnimatePresence, useScroll, useSpring, useInView, useMotionValue, useTransform, animate } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
   BriefcaseBusiness,
+  Check,
+  Clock,
+  ShieldCheck,
   Building2,
   Clapperboard,
   Film,
@@ -172,7 +175,7 @@ const aiStyles = [
   { id: "vsl", title: "VSLs", count: 3 },
   { id: "2d-animation", title: "2D Animation", count: 3 },
   { id: "skeleton", title: "Skeleton", count: 3 },
-  { id: "zack-d-films", title: "3D Explainer", count: 2 },
+  { id: "zack-d-films", title: "Zack D Films", count: 2 },
   { id: "ai-podcast", title: "AI Podcast", count: 4 },
   { id: "ai-singing", title: "AI Singing", count: 3 },
   { id: "claymation", title: "Claymation", count: 3 },
@@ -271,7 +274,7 @@ const testimonials = [
 // ─── ANIMATION VARIANTS ────────────────────────────────────────────────────────
 
 const fadeUp = {
-  hidden: { opacity: 0, y: 48, filter: "blur(10px)" },
+  hidden: { opacity: 0, y: 40, filter: "blur(12px)" },
   visible: { opacity: 1, y: 0, filter: "blur(0px)" },
 };
 
@@ -295,7 +298,7 @@ function Reveal({
       initial="hidden"
       whileInView="visible"
       viewport={{ once: true, amount: 0.22 }}
-      transition={{ duration: prefersReducedMotion ? 0 : 0.9, ease: premiumEase, delay }}
+      transition={{ duration: prefersReducedMotion ? 0 : 1.4, ease: premiumEase, delay }}
       className={className}
     >
       {children}
@@ -353,7 +356,7 @@ function CountUp({ value }: { value: string }) {
   useEffect(() => {
     if (!inView || !match) return;
     const controls = animate(0, target, {
-      duration: 1.8,
+      duration: 3,
       ease: premiumEase,
       onUpdate: (v) => setDisplay(Math.round(v)),
     });
@@ -419,7 +422,7 @@ function StyleCard({
       onMouseEnter={hasVideo ? startPreview : undefined}
       onMouseLeave={hasVideo ? stopPreview : undefined}
       whileHover={{ y: -8 }}
-      transition={{ duration: 0.35, ease: premiumEase }}
+      transition={{ duration: 0.8, ease: premiumEase }}
       className="card-glow group relative block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-[#0d0d0d] text-left"
       aria-label={hasVideo ? `Play ${label}` : label}
     >
@@ -428,7 +431,7 @@ function StyleCard({
         alt={label}
         fill
         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 22vw"
-        className="object-cover transition duration-700 group-hover:scale-105"
+        className="object-cover transition duration-[1400ms] ease-out group-hover:scale-105"
       />
       {hasVideo && (
         <video
@@ -438,14 +441,14 @@ function StyleCard({
           loop
           playsInline
           preload="none"
-          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${hovering ? "opacity-100" : "opacity-0"}`}
+          className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${hovering ? "opacity-100" : "opacity-0"}`}
         />
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/5 to-black/20" />
       <span
-        className={`absolute left-1/2 top-1/2 grid h-14 w-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/60 bg-black/40 backdrop-blur-md transition duration-500 group-hover:scale-110 group-hover:border-gold group-hover:bg-gold ${hovering ? "opacity-0" : "opacity-100"}`}
+        className={`absolute left-1/2 top-1/2 grid h-14 w-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/60 bg-black/40 backdrop-blur-md transition duration-700 group-hover:scale-110 group-hover:border-gold group-hover:bg-gold ${hovering ? "opacity-0" : "opacity-100"}`}
       >
-        <span className="absolute inset-0 animate-ping rounded-full border border-gold/50" />
+        <span className="absolute inset-0 animate-[ping_3s_cubic-bezier(0,0,0.2,1)_infinite] rounded-full border border-gold/50" />
         <Play className="h-5 w-5 translate-x-0.5 fill-white text-white group-hover:fill-black group-hover:text-black" />
       </span>
       <span className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-1 text-[8px] font-black uppercase tracking-[0.12em] sm:text-[10px] sm:tracking-[0.2em]">
@@ -488,7 +491,7 @@ function VideoLightbox({
             initial={{ scale: 0.9, y: 30, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.95, y: 20, opacity: 0 }}
-            transition={{ duration: 0.45, ease: premiumEase }}
+            transition={{ duration: 0.8, ease: premiumEase }}
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-[380px]"
           >
@@ -521,6 +524,312 @@ function VideoLightbox({
   );
 }
 
+const projectTypes = [
+  { label: "AI UGC Ads", icon: Sparkles },
+  { label: "Video Editing", icon: Clapperboard },
+  { label: "Real Estate", icon: Building2 },
+  { label: "Website", icon: Globe },
+  { label: "App", icon: MonitorSmartphone },
+  { label: "Graphics", icon: PenTool },
+];
+const budgets = ["< $100", "$100–300", "$300–500", "$500–1K", "$1K+", "Let's talk"];
+const timelines = ["ASAP", "1–2 weeks", "This month", "Flexible"];
+
+function FloatingField({
+  label,
+  type = "text",
+  value,
+  onChange,
+  textarea = false,
+}: {
+  label: string;
+  type?: string;
+  value: string;
+  onChange: (v: string) => void;
+  textarea?: boolean;
+}) {
+  const base =
+    "peer w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 text-white outline-none transition duration-500 placeholder-transparent hover:border-white/20 focus:border-gold/70 focus:bg-gold/[0.04] focus:shadow-[0_0_0_4px_rgba(255,196,0,0.08)]";
+  return (
+    <label className="relative block">
+      {textarea ? (
+        <textarea
+          required
+          rows={4}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={label}
+          className={`${base} min-h-32 resize-none pb-3 pt-7`}
+        />
+      ) : (
+        <input
+          required
+          type={type}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={label}
+          className={`${base} h-[60px] pb-2 pt-6`}
+        />
+      )}
+      <span
+        className={`pointer-events-none absolute left-4 text-sm text-white/45 transition-all duration-500 peer-focus:top-2.5 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:font-bold peer-focus:uppercase peer-focus:tracking-[0.2em] peer-focus:text-gold peer-[:not(:placeholder-shown)]:top-2.5 peer-[:not(:placeholder-shown)]:translate-y-0 peer-[:not(:placeholder-shown)]:text-[10px] peer-[:not(:placeholder-shown)]:font-bold peer-[:not(:placeholder-shown)]:uppercase peer-[:not(:placeholder-shown)]:tracking-[0.2em] peer-[:not(:placeholder-shown)]:text-gold/80 ${
+          textarea ? "top-4" : "top-1/2 -translate-y-1/2"
+        }`}
+      >
+        {label}
+      </span>
+    </label>
+  );
+}
+
+function ChoiceGroup({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: string[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div>
+      <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">{label}</p>
+      <div className="flex flex-wrap gap-2">
+        {options.map((opt) => {
+          const selected = value === opt;
+          return (
+            <button
+              key={opt}
+              type="button"
+              onClick={() => onChange(opt)}
+              className={`relative rounded-full border px-4 py-2 text-xs font-bold transition duration-500 ${
+                selected
+                  ? "border-gold bg-gold text-black shadow-[0_0_24px_rgba(255,196,0,0.35)]"
+                  : "border-white/12 bg-white/[0.03] text-white/70 hover:border-gold/50 hover:text-white"
+              }`}
+            >
+              {opt}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ContactForm() {
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    projectType: "",
+    budget: "",
+    timeline: "",
+    message: "",
+  });
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  const set = (key: keyof typeof form) => (v: string) => {
+    setError("");
+    setForm((f) => ({ ...f, [key]: v }));
+  };
+
+  const filled = Object.values(form).filter((v) => v.trim()).length;
+  const progress = Math.round((filled / Object.keys(form).length) * 100);
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!form.projectType || !form.budget || !form.timeline) {
+      setError("Pick a project type, budget and timeline so I can reply with a tailored plan.");
+      return;
+    }
+    const subject = encodeURIComponent(`New ${form.projectType} project — ${form.name}`);
+    const body = encodeURIComponent(
+      `Name: ${form.name}\nEmail: ${form.email}\nProject: ${form.projectType}\nBudget: ${form.budget}\nTimeline: ${form.timeline}\n\n${form.message}`
+    );
+    setSent(true);
+    window.setTimeout(() => {
+      window.location.href = `mailto:khurbusiness@gmail.com?subject=${subject}&body=${body}`;
+    }, 900);
+  };
+
+  return (
+    <div className="spin-border relative overflow-hidden rounded-3xl p-5 shadow-[0_40px_120px_-40px_rgba(255,196,0,0.35)] md:p-9">
+      <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-gold/15 blur-[90px]" />
+
+      <div className="relative flex items-start justify-between gap-4">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-gold">Project Brief</p>
+          <h3 className="display-title mt-2 text-4xl uppercase md:text-5xl">
+            <span className="metal-text">Start Your </span>
+            <span className="gold-fill-text">Project</span>
+          </h3>
+        </div>
+        <div className="relative grid h-16 w-16 shrink-0 place-items-center">
+          <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90">
+            <circle cx="18" cy="18" r="16" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="2.5" />
+            <motion.circle
+              cx="18"
+              cy="18"
+              r="16"
+              fill="none"
+              stroke="#ffc400"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeDasharray="100.5"
+              animate={{ strokeDashoffset: 100.5 - (100.5 * progress) / 100 }}
+              transition={{ duration: 1, ease: premiumEase }}
+            />
+          </svg>
+          <span className="text-xs font-black text-white">{progress}%</span>
+        </div>
+      </div>
+
+      <form onSubmit={submit} className="relative mt-8 grid gap-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FloatingField label="Your name" value={form.name} onChange={set("name")} />
+          <FloatingField label="Email address" type="email" value={form.email} onChange={set("email")} />
+        </div>
+
+        <div>
+          <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.22em] text-white/50">What do you need?</p>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {projectTypes.map(({ label, icon: Icon }) => {
+              const selected = form.projectType === label;
+              return (
+                <motion.button
+                  key={label}
+                  type="button"
+                  onClick={() => set("projectType")(label)}
+                  whileTap={{ scale: 0.97 }}
+                  className={`group relative flex items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-3.5 text-left transition duration-500 ${
+                    selected
+                      ? "border-gold bg-gold/[0.12] shadow-[0_0_30px_rgba(255,196,0,0.18)]"
+                      : "border-white/10 bg-white/[0.02] hover:border-gold/40 hover:bg-white/[0.04]"
+                  }`}
+                >
+                  <span
+                    className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg transition duration-500 ${
+                      selected ? "bg-gold text-black" : "bg-white/5 text-gold group-hover:bg-gold/15"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className={`text-xs font-bold ${selected ? "text-white" : "text-white/70"}`}>{label}</span>
+                  <AnimatePresence>
+                    {selected && (
+                      <motion.span
+                        initial={{ scale: 0, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0, opacity: 0 }}
+                        transition={{ duration: 0.5, ease: premiumEase }}
+                        className="absolute right-2 top-2 grid h-4 w-4 place-items-center rounded-full bg-gold"
+                      >
+                        <Check className="h-2.5 w-2.5 text-black" strokeWidth={4} />
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <ChoiceGroup label="Budget" options={budgets} value={form.budget} onChange={set("budget")} />
+          <ChoiceGroup label="Timeline" options={timelines} value={form.timeline} onChange={set("timeline")} />
+        </div>
+
+        <FloatingField label="Tell me about your project, goals and audience" value={form.message} onChange={set("message")} textarea />
+
+        <AnimatePresence>
+          {error && (
+            <motion.p
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="text-sm font-semibold text-gold"
+            >
+              {error}
+            </motion.p>
+          )}
+        </AnimatePresence>
+
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <motion.button
+            type="submit"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            transition={{ duration: 0.6, ease: premiumEase }}
+            className="btn-shine group inline-flex items-center justify-center gap-3 rounded-full bg-gradient-to-r from-[#ffd84d] via-gold to-[#e0a800] px-8 py-4 text-sm font-black uppercase tracking-wider text-black shadow-[0_10px_40px_-8px_rgba(255,196,0,0.6)]"
+          >
+            Send Project Brief
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-black/90 text-gold transition duration-700 group-hover:translate-x-1 group-hover:rotate-[-35deg]">
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </motion.button>
+          <p className="flex items-center gap-2 text-xs text-white/45">
+            <ShieldCheck className="h-4 w-4 text-gold/80" />
+            No spam. Reply within 24 hours.
+          </p>
+        </div>
+      </form>
+
+      <AnimatePresence>
+        {sent && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.8 }}
+            className="absolute inset-0 z-10 grid place-items-center rounded-3xl bg-[#070707]/95 p-8 text-center backdrop-blur-xl"
+          >
+            <div>
+              <motion.div
+                initial={{ scale: 0.6, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: 1, ease: premiumEase }}
+                className="mx-auto grid h-24 w-24 place-items-center rounded-full border border-gold/50 bg-gold/10 shadow-gold"
+              >
+                <svg viewBox="0 0 24 24" className="h-12 w-12">
+                  <motion.path
+                    d="M5 12.5l4.5 4.5L19 7.5"
+                    fill="none"
+                    stroke="#ffc400"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 1.2, ease: premiumEase, delay: 0.4 }}
+                  />
+                </svg>
+              </motion.div>
+              <h4 className="display-title mt-6 text-4xl uppercase">
+                <span className="metal-text">Brief </span>
+                <span className="gold-fill-text">Ready!</span>
+              </h4>
+              <p className="mx-auto mt-3 max-w-xs text-sm leading-6 text-white/60">
+                Your email app is opening with everything filled in — just hit send and I&apos;ll get back to you within 24 hours.
+              </p>
+              <button
+                onClick={() => {
+                  setSent(false);
+                  setForm({ name: "", email: "", projectType: "", budget: "", timeline: "", message: "" });
+                }}
+                className="mt-6 text-xs font-bold uppercase tracking-[0.2em] text-gold underline-offset-4 hover:underline"
+              >
+                Start another brief
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
@@ -530,25 +839,23 @@ export default function Home() {
   const [activeStyle, setActiveStyle] = useState(aiStyles[0].id);
   const [openVideo, setOpenVideo] = useState<{ slug: string; label: string } | null>(null);
   const closeVideo = useCallback(() => setOpenVideo(null), []);
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  const smoothX = useSpring(mouseX, { stiffness: 30, damping: 20, mass: 1.2 });
+  const smoothY = useSpring(mouseY, { stiffness: 30, damping: 20, mass: 1.2 });
+  const portraitX = useTransform(smoothX, (v) => v * 18);
+  const portraitY = useTransform(smoothY, (v) => v * 12);
+  const haloX = useTransform(smoothX, (v) => v * -26);
+  const haloY = useTransform(smoothY, (v) => v * -18);
+  const handleHeroMouse = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    mouseX.set((e.clientX - r.left) / r.width - 0.5);
+    mouseY.set((e.clientY - r.top) / r.height - 0.5);
+  };
   const [slideDirection, setSlideDirection] = useState(1);
-  const [contactForm, setContactForm] = useState({
-    name: "",
-    email: "",
-    projectType: "",
-    budgetRange: "",
-    message: "",
-  });
 
   const sectionIds = useMemo(() => navItems.map((item) => item.href.replace("#", "")), []);
 
-  const handleContactSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const subject = encodeURIComponent(`New Project Inquiry from ${contactForm.name}`);
-    const body = encodeURIComponent(
-      `Name: ${contactForm.name}\nEmail: ${contactForm.email}\nProject Type: ${contactForm.projectType}\nBudget Range: ${contactForm.budgetRange}\n\nMessage:\n${contactForm.message}`
-    );
-    window.location.href = `mailto:khurbusiness@gmail.com?subject=${subject}&body=${body}`;
-  };
 
   const goToSlide = (index: number) => {
     setSlideDirection(index > currentSlide ? 1 : -1);
@@ -653,7 +960,7 @@ export default function Home() {
       </header>
 
       {/* ── HERO ──────────────────────────────────────────────────────────── */}
-      <section id="home" className="relative overflow-hidden pb-16 pt-24">
+      <section id="home" onMouseMove={handleHeroMouse} className="relative overflow-hidden pb-16 pt-24">
         <div className="absolute inset-0 opacity-40">
           <Image src="/images/editing-setup.png" alt="" fill priority className="object-cover object-right" />
         </div>
@@ -661,7 +968,7 @@ export default function Home() {
         <motion.div
           className="absolute left-[46%] top-[24%] h-80 w-80 rounded-full bg-gold/25 blur-[90px]"
           animate={{ scale: [1, 1.2, 1], opacity: [0.7, 1, 0.7] }}
-          transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+          transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
         />
 
         <div className="relative z-10 mx-auto grid max-w-[1540px] items-start px-5 pt-8 md:px-8 xl:px-12">
@@ -679,14 +986,14 @@ export default function Home() {
               <h1 className="display-title text-[5.8rem] uppercase leading-[0.82] md:text-[9rem] xl:text-[12.5rem]">
                 {[
                   { text: "Khurt", cls: "metal-text" },
-                  { text: "Barrios", cls: "gold-fill-text" },
+                  { text: "Barrios", cls: "gold-fill-text gold-sheen" },
                 ].map((line, i) => (
                   <span key={line.text} className="block overflow-hidden pb-1">
                     <motion.span
                       className={`${line.cls} block`}
                       initial={{ y: "110%" }}
                       animate={{ y: 0 }}
-                      transition={{ duration: 1.1, ease: premiumEase, delay: 0.2 + i * 0.14 }}
+                      transition={{ duration: 1.7, ease: premiumEase, delay: 0.3 + i * 0.28 }}
                     >
                       {line.text}
                     </motion.span>
@@ -732,26 +1039,29 @@ export default function Home() {
             <motion.div
               initial={{ opacity: 0, y: 60, scale: 0.94 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 1.2, ease: premiumEase, delay: 0.35 }}
+              transition={{ duration: 2, ease: premiumEase, delay: 0.6 }}
               className="relative z-30 mx-auto h-64 w-full max-w-[300px] sm:h-80 sm:max-w-[380px] md:h-[440px] md:max-w-[480px] lg:h-[520px] lg:-ml-20 lg:max-w-[520px] xl:-ml-28 xl:h-[680px] xl:max-w-[640px]"
             >
               {/* Spotlight + rotating gold halo behind the portrait */}
               <div className="absolute inset-x-8 bottom-16 top-6 rounded-full bg-gold/25 blur-[80px]" />
+              <motion.div style={{ x: haloX, y: haloY }} className="absolute inset-0">
               <div className="absolute left-1/2 top-[6%] aspect-square w-[78%] -translate-x-1/2">
                 <motion.div
                   className="absolute inset-0 rounded-full [background:conic-gradient(from_0deg,transparent_0deg,rgba(255,196,0,0.9)_70deg,transparent_140deg,transparent_220deg,rgba(255,232,137,0.7)_290deg,transparent_360deg)] [mask:radial-gradient(farthest-side,transparent_calc(100%-2px),#000_calc(100%-1px))]"
                   animate={{ rotate: 360 }}
-                  transition={{ duration: 14, repeat: Infinity, ease: "linear" }}
+                  transition={{ duration: 32, repeat: Infinity, ease: "linear" }}
                 />
                 <div className="absolute inset-[7%] rounded-full border border-gold/15" />
                 <div className="absolute inset-[14%] rounded-full bg-[radial-gradient(circle_at_50%_40%,rgba(255,196,0,0.22),rgba(5,5,5,0)_70%)]" />
               </div>
+              </motion.div>
 
               {/* Portrait — soft-faded edges so it melts into the scene */}
+              <motion.div style={{ x: portraitX, y: portraitY }} className="absolute inset-0">
               <motion.div
                 className="portrait-mask absolute inset-0"
                 animate={{ y: [0, -8, 0] }}
-                transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
+                transition={{ duration: 11, repeat: Infinity, ease: "easeInOut" }}
               >
                 <Image
                   src="/images/khurt-portrait.png"
@@ -762,13 +1072,13 @@ export default function Home() {
                   className="portrait-shadow object-contain object-bottom"
                 />
               </motion.div>
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#050505] via-[#050505]/70 to-transparent" />
+              </motion.div>
 
               {/* Floating glass badges */}
               <motion.div
                 className="glass-card absolute right-[4%] top-[26%] hidden items-center gap-2 rounded-full px-4 py-2 sm:flex"
                 animate={{ y: [0, -10, 0] }}
-                transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }}
+                transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
               >
                 <Sparkles className="h-4 w-4 text-gold" />
                 <span className="text-[11px] font-black uppercase tracking-wider text-white">AI UGC Ads</span>
@@ -776,7 +1086,7 @@ export default function Home() {
               <motion.div
                 className="glass-card absolute bottom-[18%] right-0 hidden items-center gap-2 rounded-full px-4 py-2 sm:flex"
                 animate={{ y: [0, 10, 0] }}
-                transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 0.8 }}
+                transition={{ duration: 9, repeat: Infinity, ease: "easeInOut", delay: 1.2 }}
               >
                 <Star className="h-4 w-4 fill-gold text-gold" />
                 <span className="text-[11px] font-black uppercase tracking-wider text-white">5.0 Client Rating</span>
@@ -913,7 +1223,7 @@ export default function Home() {
               initial={{ opacity: 0, x: slideDirection * 56 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: slideDirection * -56 }}
-              transition={{ duration: 0.4, ease: "easeInOut" }}
+              transition={{ duration: 0.8, ease: premiumEase }}
               className="mx-auto max-w-4xl text-center"
             >
               <div className="flex justify-center">
@@ -1039,7 +1349,7 @@ export default function Home() {
                 key={style.id}
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4 }}
+                transition={{ duration: 0.9, ease: premiumEase }}
                 className="mt-10"
               >
                 <h3 className="display-title mb-8 text-center text-5xl uppercase md:text-6xl">
@@ -1053,7 +1363,7 @@ export default function Home() {
                       key={`${style.id}-${i + 1}`}
                       initial={{ opacity: 0, y: 40, scale: 0.96 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ duration: 0.6, ease: premiumEase, delay: i * 0.08 }}
+                      transition={{ duration: 1.1, ease: premiumEase, delay: i * 0.16 }}
                     >
                       <StyleCard
                         slug={`${style.id}-${i + 1}`}
@@ -1213,151 +1523,79 @@ export default function Home() {
       </section>
 
       {/* ── CONTACT ───────────────────────────────────────────────────────── */}
-      <section id="contact" className="relative overflow-hidden px-5 py-24 md:px-8 xl:px-12">
-        <div className="absolute inset-0 opacity-15">
+      <section id="contact" className="relative overflow-hidden px-5 py-28 md:px-8 xl:px-12">
+        <div className="absolute inset-0 opacity-10">
           <Image src="/images/editing-setup.png" alt="" fill className="object-cover" />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-b from-[#050505] via-transparent to-[#050505]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#050505] via-[#050505]/60 to-[#050505]" />
+        <motion.div
+          className="absolute left-1/2 top-1/3 h-[520px] w-[520px] -translate-x-1/2 rounded-full bg-gold/10 blur-[140px]"
+          animate={{ scale: [1, 1.15, 1], opacity: [0.6, 1, 0.6] }}
+          transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
+        />
 
-        <div className="relative mx-auto max-w-[1540px] rounded-[8px] glass-card p-6 md:p-10 xl:p-14">
-          <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
-            <Reveal>
-              <SectionEyebrow>Let&apos;s Work Together</SectionEyebrow>
-              <h2 className="display-title text-5xl uppercase md:text-7xl xl:text-8xl">
-                <span className="metal-text block">Let&apos;s Create</span>
-                <span className="metal-text block">Something</span>
-                <span className="gold-fill-text block">That Performs.</span>
-              </h2>
+        <div className="relative mx-auto grid max-w-[1400px] grid-cols-1 items-start gap-14 lg:grid-cols-[0.85fr_1.15fr]">
+          <Reveal className="min-w-0">
+            <div className="mb-6 inline-flex items-center gap-2.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-4 py-1.5">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-[ping_2.5s_ease-out_infinite] rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300">Available for new projects</span>
+            </div>
+            <h2 className="display-title text-5xl uppercase sm:text-6xl md:text-7xl xl:text-8xl">
+              <span className="metal-text block">Let&apos;s Create</span>
+              <span className="metal-text block">Something</span>
+              <span className="gold-fill-text gold-sheen block">That Performs.</span>
+            </h2>
+            <p className="mt-6 max-w-md text-base leading-8 text-white/65">
+              Tell me about your brand and goals. You&apos;ll get a tailored plan, ideas for hooks and creatives, and a clear quote — usually within a day.
+            </p>
 
-              <p className="mt-6 max-w-sm text-base leading-8 text-white/65">
-                Have a project in mind? Let&apos;s bring your ideas to life with high-quality ads and creative solutions that connect, engage, and deliver real results.
-              </p>
-
-              <div className="mt-7 space-y-3 text-base text-white/70">
-                <p><span className="font-bold text-gold">WhatsApp:</span> 09690135745</p>
-                <p><span className="font-bold text-gold">Telegram:</span> 09690135745</p>
-                <p><span className="font-bold text-gold">Email:</span> khurbusiness@gmail.com</p>
-                <p><span className="font-bold text-gold">Based in:</span> Philippines</p>
-              </div>
-
-              <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                {[
-                  { label: "Instagram", href: "https://www.instagram.com/khurisk_/", icon: Instagram },
-                  { label: "Email", href: "mailto:khurbusiness@gmail.com", icon: Mail },
-                  { label: "WhatsApp", href: "https://wa.me/639690135745", icon: MessageCircle },
-                  { label: "Portfolio", href: "https://drive.google.com/drive/folders/1pWIJqRwcIZzXgY_y3jRtccH2LQl_Sgnh?usp=sharing", icon: ArrowUpRight },
-                ].map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <a
-                      key={item.label}
-                      href={item.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 rounded-[8px] border border-gold/60 px-5 py-4 font-black uppercase text-gold transition hover:bg-gold hover:text-black"
-                    >
-                      {item.label}
-                      <Icon className="h-4 w-4" />
-                    </a>
-                  );
-                })}
-              </div>
-            </Reveal>
-
-            <Reveal delay={0.1}>
-              <p className="mb-6 text-xl font-black uppercase text-white">Send Me a Message</p>
-              <form onSubmit={handleContactSubmit} className="grid gap-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {[
-                    { label: "Your Name", key: "name", type: "text" },
-                    { label: "Your Email", key: "email", type: "email" },
-                  ].map((field) => (
-                    <label key={field.key} className="block">
-                      <span className="mb-2 block text-xs font-bold uppercase tracking-[0.18em] text-gold">
-                        {field.label}
-                      </span>
-                      <input
-                        required
-                        type={field.type}
-                        value={contactForm[field.key as keyof typeof contactForm]}
-                        onChange={(e) =>
-                          setContactForm({ ...contactForm, [field.key]: e.target.value })
-                        }
-                        className="w-full rounded-[8px] border border-gold/35 bg-black/55 px-4 py-4 text-white outline-none transition focus:border-gold focus:shadow-gold-soft"
-                        placeholder={field.label}
-                      />
-                    </label>
-                  ))}
+            <div className="mt-8 grid grid-cols-3 gap-3">
+              {[
+                { icon: Clock, v: "< 24h", l: "Reply time" },
+                { icon: Star, v: "5.0", l: "Client rating" },
+                { icon: TrendingUp, v: "100M+", l: "Views driven" },
+              ].map(({ icon: Icon, v, l }) => (
+                <div key={l} className="card-glow min-w-0 rounded-2xl bg-white/[0.03] p-3 sm:p-4">
+                  <Icon className="mb-3 h-5 w-5 text-gold" />
+                  <p className="text-lg font-black text-white sm:text-xl">{v}</p>
+                  <p className="mt-0.5 truncate text-[9px] font-bold uppercase tracking-wider text-white/45 sm:text-[10px]">{l}</p>
                 </div>
+              ))}
+            </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-2 block text-xs font-bold uppercase tracking-[0.18em] text-gold">
-                      Project Type
-                    </span>
-                    <select
-                      required
-                      value={contactForm.projectType}
-                      onChange={(e) => setContactForm({ ...contactForm, projectType: e.target.value })}
-                      className="w-full rounded-[8px] border border-gold/35 bg-[#050505] px-4 py-4 text-white outline-none transition focus:border-gold"
-                    >
-                      <option value="" disabled>Select type</option>
-                      <option>AI UGC Ad Editing</option>
-                      <option>Video Editing</option>
-                      <option>Real Estate Video</option>
-                      <option>Web Development</option>
-                      <option>App Development</option>
-                      <option>Graphic Design</option>
-                      <option>Other</option>
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-2 block text-xs font-bold uppercase tracking-[0.18em] text-gold">
-                      Budget Range
-                    </span>
-                    <select
-                      required
-                      value={contactForm.budgetRange}
-                      onChange={(e) => setContactForm({ ...contactForm, budgetRange: e.target.value })}
-                      className="w-full rounded-[8px] border border-gold/35 bg-[#050505] px-4 py-4 text-white outline-none transition focus:border-gold"
-                    >
-                      <option value="" disabled>Select budget</option>
-                      <option>Under $100</option>
-                      <option>$100 – $300</option>
-                      <option>$300 – $500</option>
-                      <option>$500 – $1,000</option>
-                      <option>$1,000+</option>
-                      <option>Let&apos;s Discuss</option>
-                    </select>
-                  </label>
-                </div>
-
-                <label className="block">
-                  <span className="mb-2 block text-xs font-bold uppercase tracking-[0.18em] text-gold">
-                    Tell Me About Your Project
-                  </span>
-                  <textarea
-                    required
-                    value={contactForm.message}
-                    onChange={(e) =>
-                      setContactForm({ ...contactForm, message: e.target.value })
-                    }
-                    className="min-h-36 w-full resize-y rounded-[8px] border border-gold/35 bg-black/55 px-4 py-4 text-white outline-none transition focus:border-gold focus:shadow-gold-soft"
-                    placeholder="Describe your project, goals, and timeline..."
-                  />
-                </label>
-
-                <button
-                  type="submit"
-                  className="btn-shine mt-2 inline-flex items-center justify-center gap-3 rounded-[8px] bg-gold px-8 py-4 font-black uppercase text-black shadow-gold transition hover:-translate-y-1"
+            <div className="mt-8 grid gap-3">
+              {[
+                { label: "WhatsApp", value: "+63 969 013 5745", href: "https://wa.me/639690135745", icon: MessageCircle },
+                { label: "Email", value: "khurbusiness@gmail.com", href: "mailto:khurbusiness@gmail.com", icon: Mail },
+                { label: "Instagram", value: "@khurisk_", href: "https://www.instagram.com/khurisk_/", icon: Instagram },
+                { label: "Telegram", value: "+63 969 013 5745", href: "https://t.me/+639690135745", icon: Send },
+              ].map(({ label, value, href, icon: Icon }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target={href.startsWith("http") ? "_blank" : undefined}
+                  rel="noopener noreferrer"
+                  className="card-glow group flex min-w-0 items-center gap-4 rounded-2xl bg-white/[0.03] p-4 transition duration-700 hover:bg-white/[0.06]"
                 >
-                  Send Message
-                  <Send className="h-5 w-5" />
-                </button>
-              </form>
-            </Reveal>
-          </div>
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gold/10 text-gold transition duration-700 group-hover:bg-gold group-hover:text-black">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-white/45">{label}</span>
+                    <span className="block truncate text-sm font-semibold text-white">{value}</span>
+                  </span>
+                  <ArrowUpRight className="h-5 w-5 text-white/30 transition duration-700 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-gold" />
+                </a>
+              ))}
+            </div>
+          </Reveal>
+
+          <Reveal delay={0.2} className="min-w-0">
+            <ContactForm />
+          </Reveal>
         </div>
       </section>
 

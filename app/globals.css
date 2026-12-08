@@ -136,7 +136,7 @@ select:focus option:checked {
   z-index: -1;
   background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
   transform: translateX(-120%);
-  transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 1.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .btn-shine:hover::after {
   transform: translateX(120%);
@@ -159,7 +159,7 @@ select:focus option:checked {
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   opacity: 0.35;
-  transition: opacity 0.5s ease;
+  transition: opacity 0.9s ease;
 }
 .card-glow:hover::before {
   opacity: 1;
@@ -170,7 +170,7 @@ select:focus option:checked {
   to { transform: translateX(-50%); }
 }
 .marquee-track {
-  animation: marquee 38s linear infinite;
+  animation: marquee 75s linear infinite;
 }
 .marquee-track:hover {
   animation-play-state: paused;
@@ -184,11 +184,56 @@ select:focus option:checked {
 /* Fade the hard-cropped edges of the portrait cut-out */
 .portrait-mask {
   -webkit-mask-image:
-    linear-gradient(to bottom, #000 62%, transparent 96%),
+    linear-gradient(to bottom, #000 55%, transparent 92%),
     linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
   -webkit-mask-composite: source-in;
   mask-image:
-    linear-gradient(to bottom, #000 62%, transparent 96%),
+    linear-gradient(to bottom, #000 55%, transparent 92%),
     linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
   mask-composite: intersect;
+}
+
+/* Slow gold sheen sweeping across the name */
+.gold-sheen {
+  background-image: linear-gradient(100deg, #9c7600 0%, #ffc400 30%, #fff6c8 45%, #ffc400 60%, #9c7600 100%);
+  background-size: 250% 100%;
+  animation: sheen 9s ease-in-out infinite;
+}
+@keyframes sheen {
+  0%, 100% { background-position: 100% 0; }
+  50% { background-position: 0% 0; }
+}
+
+/* Slow rotating border for the contact card */
+@property --angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.spin-border {
+  position: relative;
+  isolation: isolate;
+}
+.spin-border::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: conic-gradient(from var(--angle), rgba(255, 196, 0, 0.05), rgba(255, 196, 0, 0.9) 12%, rgba(255, 196, 0, 0.05) 28%, rgba(255, 196, 0, 0.05) 60%, rgba(255, 232, 137, 0.7) 72%, rgba(255, 196, 0, 0.05) 88%);
+  animation: spin-angle 14s linear infinite;
+}
+.spin-border::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(160deg, #0f0d07 0%, #070707 45%, #0a0904 100%);
+}
+@keyframes spin-angle {
+  to { --angle: 360deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gold-sheen, .spin-border::before { animation: none; }
 }
