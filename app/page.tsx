@@ -558,7 +558,7 @@ const projectTypes = [
   { label: "App", icon: MonitorSmartphone },
   { label: "Graphics", icon: PenTool },
 ];
-const budgets = ["< $100", "$100–300", "$300–500", "$500–1K", "$1K+", "Let's talk"];
+const budgets = ["$300–500", "$500–1K", "$1K–2.5K", "$2.5K–5K", "$5K+", "Let's talk"];
 const timelines = ["ASAP", "1–2 weeks", "This month", "Flexible"];
 
 function FloatingField({
@@ -1035,7 +1035,9 @@ function FeaturedTestimonial() {
       onMouseLeave={() => setPaused(false)}
       className="spin-border relative mx-auto max-w-4xl overflow-hidden rounded-3xl px-6 py-10 text-center md:px-14 md:py-14"
     >
-      <Quote className="pointer-events-none absolute left-6 top-6 h-16 w-16 fill-gold/10 text-gold/20 md:left-10 md:top-8 md:h-20 md:w-20" />
+      <div className="mx-auto mb-6 grid h-14 w-14 place-items-center rounded-full border border-gold/30 bg-gold/10 shadow-[0_0_30px_rgba(255,196,0,0.25)]">
+        <Quote className="h-6 w-6 fill-gold text-gold" />
+      </div>
       <AnimatePresence mode="wait">
         <motion.div
           key={index}
@@ -1144,6 +1146,24 @@ function SideRibbon({ active }: { active: string }) {
   const pathRef = useRef<SVGPathElement>(null);
   const [head, setHead] = useState({ x: 50, y: 0 });
   const [nodes, setNodes] = useState<{ id: string; label: string; at: number; x: number }[]>([]);
+  // On wide screens the label stays visible. On laptops it pops in when the section changes
+  // (or on hover), then tucks away so it never sits on top of content.
+  const [wide, setWide] = useState(false);
+  const [peek, setPeek] = useState(true);
+  const [hover, setHover] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1800px)");
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  useEffect(() => {
+    setPeek(true);
+    const t = setTimeout(() => setPeek(false), 2400);
+    return () => clearTimeout(t);
+  }, [active]);
+  const showLabel = wide || peek || hover;
 
   const pointAt = useCallback((t: number) => {
     const path = pathRef.current;
@@ -1217,6 +1237,8 @@ function SideRibbon({ active }: { active: string }) {
           <a
             key={node.id}
             href={`#${node.id}`}
+            onMouseEnter={() => setHover(true)}
+            onMouseLeave={() => setHover(false)}
             className="pointer-events-auto group absolute flex -translate-x-1/2 -translate-y-1/2 items-center"
             style={{ left: `${node.x}%`, top: `${node.at * 100}%` }}
             aria-label={node.label}
@@ -1231,7 +1253,7 @@ function SideRibbon({ active }: { active: string }) {
               className="block h-3 w-3 rounded-full"
             />
             <AnimatePresence>
-              {isActive && (
+              {isActive && showLabel && (
                 <motion.span
                   initial={{ opacity: 0, x: -10, filter: "blur(6px)" }}
                   animate={{ opacity: 1, x: 0, filter: "blur(0px)" }}
@@ -1640,6 +1662,117 @@ function KineticBand({
   );
 }
 
+// Letters that lift and glow as the cursor passes (desktop) / wave periodically (touch).
+function InteractiveLetters({ text, cls }: { text: string; cls: string }) {
+  const outer = useRef<(HTMLSpanElement | null)[]>([]);
+  const inner = useRef<(HTMLSpanElement | null)[]>([]);
+  useEffect(() => {
+    if (!window.matchMedia("(pointer: fine)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    let mx = -9999;
+    let my = -9999;
+    const tick = () => {
+      raf = 0;
+      outer.current.forEach((o, i) => {
+        const el = inner.current[i];
+        if (!o || !el) return;
+        const r = o.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const f = Math.max(0, 1 - Math.hypot(mx - cx, my - cy) / 280);
+        const e = f * f * (3 - 2 * f);
+        el.style.transform = `translateY(${-e * 0.07}em) scale(${1 + e * 0.05}) rotate(${((cx - mx) / r.width) * e * 2.5}deg)`;
+        el.style.filter = e > 0.02 ? `drop-shadow(0 0 ${e * 26}px rgba(255,196,0,${e * 0.75}))` : "none";
+      });
+    };
+    const onMove = (ev: PointerEvent) => {
+      mx = ev.clientX;
+      my = ev.clientY;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    const onLeave = () => {
+      mx = my = -9999;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    document.addEventListener("pointerleave", onLeave);
+    window.addEventListener("scroll", onLeave, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("scroll", onLeave);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  return (
+    <>
+      {text.split("").map((ch, i) => (
+        <span key={i} ref={(el) => { outer.current[i] = el; }} className="inline-block">
+          <span
+            ref={(el) => { inner.current[i] = el; }}
+            style={{ animationDelay: `${i * 0.07}s` }}
+            className={`${cls} letter-wave inline-block origin-bottom transition-[transform,filter] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]`}
+          >
+            {ch}
+          </span>
+        </span>
+      ))}
+    </>
+  );
+}
+
+// Gold sparkle burst wherever the visitor clicks/taps in the hero.
+function useSparkBursts() {
+  const [bursts, setBursts] = useState<{ id: number; x: number; y: number }[]>([]);
+  const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest("a,button")) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const id = Date.now() + Math.random();
+    setBursts((b) => [...b.slice(-4), { id, x: e.clientX - r.left, y: e.clientY - r.top }]);
+    window.setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 1400);
+  };
+  const layer = (
+    <div className="pointer-events-none absolute inset-0 z-50 overflow-hidden">
+      {bursts.map((b) => (
+        <div key={b.id} className="absolute" style={{ left: b.x, top: b.y }}>
+          <motion.span
+            initial={{ scale: 0, opacity: 0.9 }}
+            animate={{ scale: 3.2, opacity: 0 }}
+            transition={{ duration: 0.9, ease: premiumEase }}
+            className="absolute -left-6 -top-6 h-12 w-12 rounded-full border-2 border-white/80 shadow-[0_0_24px_rgba(255,196,0,0.9)]"
+          />
+          {Array.from({ length: 14 }).map((_, i) => {
+            const a = (i / 14) * Math.PI * 2 + (b.id % 1);
+            const d = 60 + ((i * 37) % 70);
+            const star = i % 3 === 0;
+            return (
+              <motion.span
+                key={i}
+                initial={{ x: 0, y: 0, scale: 0.4, opacity: 1, rotate: 0 }}
+                animate={{ x: Math.cos(a) * d, y: Math.sin(a) * d + 18, scale: star ? 1 : 0.7, opacity: 0, rotate: 180 }}
+                transition={{ duration: 1.1 + (i % 4) * 0.08, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute -left-1.5 -top-1.5"
+              >
+                {star ? (
+                  <Sparkles className="h-6 w-6 fill-[#fff6c8] text-white drop-shadow-[0_0_10px_rgba(255,196,0,1)]" />
+                ) : (
+                  <span
+                    className={`block rounded-full shadow-[0_0_14px_4px_rgba(255,196,0,0.85)] ${
+                      i % 2 ? "h-2.5 w-2.5 bg-white" : "h-3 w-3 bg-[#ffd84d]"
+                    }`}
+                  />
+                )}
+              </motion.span>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+  return { onPointerDown, layer };
+}
+
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
@@ -1658,10 +1791,11 @@ export default function Home() {
   const smoothY = useSpring(mouseY, { stiffness: 30, damping: 20, mass: 1.2 });
   const portraitX = useTransform(smoothX, (v) => v * 18);
   const portraitY = useTransform(smoothY, (v) => v * 12);
-  const haloX = useTransform(smoothX, (v) => v * -26);
-  const haloY = useTransform(smoothY, (v) => v * -18);
+  const sparks = useSparkBursts();
   const handleHeroMouse = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
     mouseX.set((e.clientX - r.left) / r.width - 0.5);
     mouseY.set((e.clientY - r.top) / r.height - 0.5);
   };
@@ -1807,175 +1941,128 @@ export default function Home() {
       </SmartHeader>
 
       {/* ── HERO ──────────────────────────────────────────────────────────── */}
-      <section id="home" onMouseMove={handleHeroMouse} className="relative overflow-hidden pb-16 pt-24">
-        <div className="absolute inset-0 opacity-40">
-          <Image src="/images/editing-setup.png" alt="" fill priority className="object-cover object-right" />
+      <section
+        id="home"
+        onMouseMove={handleHeroMouse}
+        onPointerDown={sparks.onPointerDown}
+        className="relative overflow-hidden pt-24 lg:flex lg:min-h-[100svh] lg:items-center lg:pt-20"
+      >
+        <div className="absolute inset-0 opacity-30">
+          <Image src="/images/editing-setup.png" alt="" fill priority sizes="100vw" className="object-cover object-right" />
         </div>
-        <div className="absolute inset-0 bg-[linear-gradient(90deg,#050505_0%,rgba(5,5,5,0.88)_34%,rgba(5,5,5,0.40)_67%,#050505_100%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,#050505_0%,rgba(5,5,5,0.94)_38%,rgba(5,5,5,0.45)_70%,rgba(5,5,5,0.85)_100%)]" />
+        {/* Flashlight: the cursor reveals the studio behind */}
+        <div className="hero-flashlight pointer-events-none absolute inset-0 hidden [@media(pointer:fine)]:block">
+          <Image src="/images/editing-setup.png" alt="" fill sizes="100vw" className="object-cover object-right" />
+        </div>
+        {sparks.layer}
+        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#050505] to-transparent" />
         <motion.div
-          className="absolute left-[46%] top-[24%] h-80 w-80 rounded-full bg-gold/25 blur-[90px]"
-          animate={{ scale: [1, 1.2, 1], opacity: [0.7, 1, 0.7] }}
+          className="absolute right-[12%] top-[18%] h-[420px] w-[420px] rounded-full bg-gold/25 blur-[110px] md:h-[560px] md:w-[560px]"
+          animate={{ scale: [1, 1.12, 1], opacity: [0.75, 1, 0.75] }}
           transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
         />
 
-        <div key={introDone ? "hero-live" : "hero-wait"} className="relative z-10 mx-auto grid max-w-[1540px] items-start px-5 pt-8 md:px-8 xl:px-12">
-          <div className="grid items-center gap-8 lg:grid-cols-[0.96fr_1.18fr_0.86fr]">
+        <div
+          key={introDone ? "hero-live" : "hero-wait"}
+          className="relative z-10 mx-auto grid w-full max-w-[1540px] items-center gap-6 px-5 md:px-8 lg:grid-cols-[1.05fr_0.95fr] xl:px-12"
+        >
+          {/* Left — copy */}
+          <Reveal className="relative z-40 pb-4 pt-6 lg:pb-24">
+            <div className="mb-7 inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-gold/45 bg-gold/[0.06] px-4 py-2 text-[9.5px] font-black uppercase tracking-[0.14em] text-gold backdrop-blur-sm sm:px-5 sm:text-[11px] sm:tracking-[0.22em] md:text-xs">
+              <Sparkles className="h-3.5 w-3.5" />
+              AI UGC · Video Editing · Web &amp; Apps
+            </div>
+            <h1 className="display-title text-[5.6rem] uppercase leading-[0.84] sm:text-[8rem] md:text-[10rem] xl:text-[12.5rem]">
+              {[
+                { text: "Khurt", cls: "metal-text" },
+                { text: "Barrios", cls: "gold-fill-text" },
+              ].map((line, i) => (
+                <span key={line.text} className="-mt-[0.14em] block overflow-hidden pb-1 pt-[0.14em]">
+                  <motion.span
+                    className="block"
+                    initial={{ y: "110%" }}
+                    animate={{ y: 0 }}
+                    transition={{ duration: 1.7, ease: premiumEase, delay: 0.3 + i * 0.28 }}
+                  >
+                    <InteractiveLetters text={line.text} cls={line.cls} />
+                  </motion.span>
+                </span>
+              ))}
+            </h1>
+            <p className="mt-6 text-base font-black uppercase tracking-wide text-white sm:text-lg md:text-2xl">
+              AI UGC Ads <span className="mx-1.5 text-gold md:mx-2.5">•</span> Video Editor{" "}
+              <span className="mx-1.5 text-gold md:mx-2.5">•</span> Web Developer
+            </p>
+            <p className="mt-5 max-w-xl text-base leading-8 text-white/65 md:text-lg">
+              High-retention AI UGC ads, cinematic edits, and conversion-focused websites — built to stop the scroll and drive real results.
+            </p>
 
-            {/* Left — copy */}
-            <Reveal className="relative z-40 max-w-3xl">
-              <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-4 py-1.5 text-xs font-bold uppercase tracking-widest text-gold backdrop-blur-sm">
-                <Sparkles className="h-3 w-3" />
-                AI UGC · Video Editing · Web &amp; Apps
-              </div>
-              <p className="mb-4 text-lg font-semibold uppercase tracking-[0.32em] text-white/80">
-                Hey, I&apos;m
-              </p>
-              <h1 className="display-title text-[5.8rem] uppercase leading-[0.82] md:text-[9rem] xl:text-[12.5rem]">
-                {[
-                  { text: "Khurt", cls: "metal-text" },
-                  { text: "Barrios", cls: "gold-fill-text gold-sheen" },
-                ].map((line, i) => (
-                  <span key={line.text} className="block overflow-hidden pb-1">
-                    <motion.span
-                      className={`${line.cls} block`}
-                      initial={{ y: "110%" }}
-                      animate={{ y: 0 }}
-                      transition={{ duration: 1.7, ease: premiumEase, delay: 0.3 + i * 0.28 }}
-                    >
-                      {line.text}
-                    </motion.span>
-                  </span>
-                ))}
-              </h1>
-              <p className="mt-4 text-lg font-black uppercase text-white md:text-xl">
-                Video Editor <span className="mx-2 text-gold">•</span> AI Content Creator <span className="mx-2 text-gold">•</span> Web Developer
-              </p>
-              <div className="my-5 h-px max-w-xl bg-gradient-to-r from-gold to-transparent" />
-              <p className="max-w-xl text-base leading-8 text-white/70 md:text-lg lg:max-w-md">
-                I create high-retention AI UGC ads, cinematic content, and conversion-focused websites designed to capture attention and drive real results.
-              </p>
-              <div className="mt-8 flex flex-col gap-4 sm:flex-row">
-                <Magnetic>
+            <div className="mt-8 grid max-w-md grid-cols-3 gap-2.5 sm:flex sm:max-w-none sm:flex-wrap sm:gap-3">
+              {[
+                { v: "300+", l: "Projects" },
+                { v: "100M+", l: "Views" },
+                { v: "5.0", l: "Client Rating" },
+              ].map(({ v, l }, i) => (
+                <motion.div
+                  key={l}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 1.2, ease: premiumEase, delay: 1 + i * 0.12 }}
+                  className="rounded-2xl border border-white/12 bg-white/[0.03] px-3.5 py-3 backdrop-blur-md sm:min-w-[104px] sm:px-5 sm:py-3.5"
+                >
+                  <p className="display-title text-[1.7rem] leading-none text-white sm:text-3xl md:text-4xl">
+                    <CountUp value={v} />
+                  </p>
+                  <p className="mt-1.5 whitespace-nowrap text-[8.5px] font-bold uppercase tracking-[0.14em] text-white/45 sm:text-[10px] sm:tracking-[0.2em]">{l}</p>
+                </motion.div>
+              ))}
+            </div>
+
+            <div className="mt-8 flex flex-col gap-4 sm:flex-row">
+              <Magnetic>
                 <a
                   href="#portfolio"
-                  className="btn-shine inline-flex items-center justify-center gap-3 rounded-[8px] bg-gold px-8 py-4 text-sm font-black uppercase text-black shadow-gold transition hover:-translate-y-1 hover:shadow-[0_0_50px_rgba(255,196,0,0.45)]"
+                  data-cursor="Watch"
+                  className="btn-shine inline-flex items-center justify-center gap-3 rounded-full bg-gold px-8 py-4 text-sm font-black uppercase text-black shadow-gold transition duration-500 hover:shadow-[0_0_50px_rgba(255,196,0,0.45)]"
                 >
                   <Play className="h-5 w-5 fill-current" />
                   View Portfolio
                 </a>
-                </Magnetic>
-                <Magnetic>
+              </Magnetic>
+              <Magnetic>
                 <a
                   href="#contact"
-                  className="inline-flex items-center justify-center gap-3 rounded-[8px] border border-gold px-8 py-4 text-sm font-black uppercase text-white transition hover:-translate-y-1 hover:bg-gold hover:text-black"
+                  className="inline-flex items-center justify-center gap-3 rounded-full border border-white/20 px-8 py-4 text-sm font-black uppercase text-white transition duration-500 hover:border-gold hover:bg-gold hover:text-black"
                 >
                   <Users className="h-5 w-5" />
                   Work With Me
                 </a>
-                </Magnetic>
-              </div>
-              <div className="mt-7 flex flex-wrap gap-2">
-                {["300+ Projects", "50+ Clients", "100M+ Views", "4+ Years"].map((chip) => (
-                  <span
-                    key={chip}
-                    className="rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-bold text-white/60"
-                  >
-                    {chip}
-                  </span>
-                ))}
-              </div>
-            </Reveal>
+              </Magnetic>
+            </div>
+          </Reveal>
 
-            {/* Center — portrait */}
-            <motion.div
-              initial={{ opacity: 0, y: 60, scale: 0.94 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ duration: 2, ease: premiumEase, delay: 0.6 }}
-              className="relative z-30 mx-auto h-64 w-full max-w-[300px] sm:h-80 sm:max-w-[380px] md:h-[440px] md:max-w-[480px] lg:h-[520px] lg:-ml-20 lg:max-w-[520px] xl:-ml-28 xl:h-[680px] xl:max-w-[640px]"
-            >
-              {/* Spotlight + rotating gold halo behind the portrait */}
-              <div className="absolute inset-x-8 bottom-16 top-6 rounded-full bg-gold/25 blur-[80px]" />
-              <motion.div style={{ x: haloX, y: haloY }} className="absolute inset-0">
-              <div className="absolute left-1/2 top-[6%] aspect-square w-[78%] -translate-x-1/2">
-                <motion.div
-                  className="absolute inset-0 rounded-full [background:conic-gradient(from_0deg,transparent_0deg,rgba(255,196,0,0.9)_70deg,transparent_140deg,transparent_220deg,rgba(255,232,137,0.7)_290deg,transparent_360deg)] [mask:radial-gradient(farthest-side,transparent_calc(100%-2px),#000_calc(100%-1px))]"
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 32, repeat: Infinity, ease: "linear" }}
-                />
-                <div className="absolute inset-[7%] rounded-full border border-gold/15" />
-                <div className="absolute inset-[14%] rounded-full bg-[radial-gradient(circle_at_50%_40%,rgba(255,196,0,0.22),rgba(5,5,5,0)_70%)]" />
-              </div>
-              </motion.div>
-
-              {/* Portrait — soft-faded edges so it melts into the scene */}
-              <motion.div style={{ x: portraitX, y: portraitY }} className="absolute inset-0">
-              <motion.div
-                className="portrait-mask absolute inset-0"
-                animate={{ y: [0, -8, 0] }}
-                transition={{ duration: 11, repeat: Infinity, ease: "easeInOut" }}
-              >
+          {/* Right — portrait, anchored to the bottom like a poster */}
+          <motion.div
+            initial={{ opacity: 0, y: 60, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 2, ease: premiumEase, delay: 0.6 }}
+            className="relative z-30 mx-auto h-[440px] w-full max-w-[460px] sm:h-[540px] sm:max-w-[540px] lg:h-[calc(100svh-80px)] lg:max-h-[900px] lg:min-h-[620px] lg:max-w-none lg:self-end"
+          >
+            <div className="absolute inset-x-[12%] bottom-[10%] top-[12%] rounded-full bg-gold/20 blur-[90px]" />
+            <motion.div style={{ x: portraitX, y: portraitY }} className="absolute inset-0">
+              <div className="hero-portrait-mask absolute inset-0">
                 <Image
                   src="/images/khurt-portrait.png"
                   alt="Khurt Barrios professional portrait"
                   fill
                   priority
-                  sizes="(max-width: 1024px) 80vw, 42vw"
+                  sizes="(max-width: 1024px) 90vw, 48vw"
                   className="portrait-shadow object-contain object-bottom"
                 />
-              </motion.div>
-              </motion.div>
-
-              {/* Floating glass badges */}
-              <motion.div
-                className="glass-card absolute right-[4%] top-[26%] hidden items-center gap-2 rounded-full px-4 py-2 sm:flex"
-                animate={{ y: [0, -10, 0] }}
-                transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-              >
-                <Sparkles className="h-4 w-4 text-gold" />
-                <span className="text-[11px] font-black uppercase tracking-wider text-white">AI UGC Ads</span>
-              </motion.div>
-              <motion.div
-                className="glass-card absolute bottom-[18%] right-0 hidden items-center gap-2 rounded-full px-4 py-2 sm:flex"
-                animate={{ y: [0, 10, 0] }}
-                transition={{ duration: 9, repeat: Infinity, ease: "easeInOut", delay: 1.2 }}
-              >
-                <Star className="h-4 w-4 fill-gold text-gold" />
-                <span className="text-[11px] font-black uppercase tracking-wider text-white">5.0 Client Rating</span>
-              </motion.div>
-            </motion.div>
-
-            {/* Right — card */}
-            <Reveal className="relative z-10 hidden min-h-[470px] items-end lg:flex" delay={0.15}>
-              <div className="absolute inset-0 rounded-[8px] border border-gold/25 bg-black/20 shadow-gold-soft" />
-              <Image
-                src="/images/editing-setup.png"
-                alt="Working and editing setup"
-                fill
-                sizes="28vw"
-                className="rounded-[8px] object-cover opacity-80"
-              />
-              <div className="absolute inset-0 rounded-[8px] bg-gradient-to-t from-black via-black/25 to-transparent" />
-              <div className="relative m-5 glass-card rounded-[8px] p-5">
-                <ArrowUpRight className="mb-4 h-10 w-10 text-gold" />
-                <p className="display-title text-3xl uppercase">
-                  Engaging Content{" "}
-                  <span className="gold-text">That Performs.</span>
-                </p>
-                <div className="mt-5 grid grid-cols-2 gap-3">
-                  {[
-                    { v: "300+", l: "Projects" },
-                    { v: "100M+", l: "Views" },
-                  ].map(({ v, l }) => (
-                    <div key={l} className="rounded-lg border border-gold/20 bg-black/50 px-3 py-2.5 text-center">
-                      <p className="text-2xl font-black text-gold">{v}</p>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-white/55">{l}</p>
-                    </div>
-                  ))}
-                </div>
               </div>
-            </Reveal>
-
-          </div>
+            </motion.div>
+          </motion.div>
         </div>
       </section>
 

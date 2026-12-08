@@ -274,3 +274,45 @@ html.custom-cursor input,
 html.custom-cursor textarea {
   cursor: text !important;
 }
+
+/* Hero poster portrait: soft fade at the bottom and outer edges */
+.hero-portrait-mask {
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 72%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, #000 72%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-composite: intersect;
+}
+
+/* Keep content clear of the side ribbon on laptop-width screens */
+@media (min-width: 1024px) and (max-width: 1799px) {
+  main > section[id],
+  main > footer {
+    padding-left: 88px !important;
+  }
+}
+
+/* Hero flashlight reveal (desktop) */
+.hero-flashlight {
+  opacity: 0.85;
+  -webkit-mask-image: radial-gradient(circle 280px at var(--mx, -999px) var(--my, -999px), #000 0%, rgba(0,0,0,0.5) 45%, transparent 100%);
+  mask-image: radial-gradient(circle 280px at var(--mx, -999px) var(--my, -999px), #000 0%, rgba(0,0,0,0.5) 45%, transparent 100%);
+  filter: saturate(1.15) brightness(1.1);
+}
+
+/* Touch devices: the hero name does a gentle wave every few seconds */
+@media (hover: none) {
+  .letter-wave {
+    animation: letter-wave 6s cubic-bezier(0.22, 1, 0.36, 1) 2.4s infinite;
+  }
+}
+@keyframes letter-wave {
+  0%, 12%, 100% { transform: translateY(0); filter: none; }
+  5% { transform: translateY(-0.09em); filter: drop-shadow(0 0 14px rgba(255, 196, 0, 0.6)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .letter-wave { animation: none !important; }
+}
