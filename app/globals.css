@@ -316,3 +316,25 @@ html.custom-cursor textarea {
 @media (prefers-reduced-motion: reduce) {
   .letter-wave { animation: none !important; }
 }
+
+/* Section flashlight reveal */
+@property --fx { syntax: "<length-percentage>"; inherits: true; initial-value: -9999px; }
+@property --fy { syntax: "<length-percentage>"; inherits: true; initial-value: -9999px; }
+.section-reveal-layer {
+  opacity: 0.55;
+  filter: saturate(1.1) brightness(0.95);
+  -webkit-mask-image: radial-gradient(circle var(--fr, 300px) at var(--fx) var(--fy), #000 0%, rgba(0,0,0,0.55) 40%, transparent 100%);
+  mask-image: radial-gradient(circle var(--fr, 300px) at var(--fx) var(--fy), #000 0%, rgba(0,0,0,0.55) 40%, transparent 100%);
+}
+.section-reveal-glow {
+  background: radial-gradient(circle calc(var(--fr, 300px) * 1.3) at var(--fx) var(--fy), rgba(255,196,0,0.10), transparent 70%);
+}
+/* Touch devices: a light slowly wanders around each section */
+@media (hover: none) {
+  .section-reveal {
+    --fr: 200px;
+  }
+  .section-reveal-layer { opacity: 0.6; }
+}
+/* Content after the reveal layer must stack above it */
+.section-reveal ~ :not(.absolute):not(.fixed) { position: relative; }

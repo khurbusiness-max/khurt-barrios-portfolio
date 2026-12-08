@@ -1859,6 +1859,126 @@ function useSparkBursts() {
   return { onPointerDown, layer };
 }
 
+// Hidden background revealed by a cursor "flashlight" (desktop) or a slowly
+// wandering light (touch). Every section hides something different.
+type RevealKind =
+  | { kind: "mosaic"; slugs: string[] }
+  | { kind: "logos"; logos: string[] }
+  | { kind: "image"; src: string };
+
+function SectionReveal({ content }: { content: RevealKind }) {
+  const radius = 300;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!window.matchMedia("(pointer: fine)").matches) {
+      // Touch: a light drifts around whatever part of the section is on screen.
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      let loop = 0;
+      const seed = Math.random() * 10;
+      const step = (t: number) => {
+        const r = el.getBoundingClientRect();
+        const s = t / 1000 + seed;
+        const fx = r.width * (0.5 + 0.36 * Math.sin(s / 2.3));
+        const fy = window.innerHeight * (0.5 + 0.3 * Math.cos(s / 3.1)) - r.top;
+        el.style.setProperty("--fx", `${fx}px`);
+        el.style.setProperty("--fy", `${fy}px`);
+        loop = requestAnimationFrame(step);
+      };
+      const io = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting && !loop) loop = requestAnimationFrame(step);
+        if (!entry.isIntersecting && loop) {
+          cancelAnimationFrame(loop);
+          loop = 0;
+        }
+      });
+      io.observe(el);
+      return () => {
+        io.disconnect();
+        if (loop) cancelAnimationFrame(loop);
+      };
+    }
+    let raf = 0;
+    let x = 0;
+    let y = 0;
+    const tick = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const inside = x > r.left - radius && x < r.right + radius && y > r.top - radius && y < r.bottom + radius;
+      el.style.setProperty("--fx", inside ? `${x - r.left}px` : "-9999px");
+      el.style.setProperty("--fy", inside ? `${y - r.top}px` : "-9999px");
+    };
+    const onMove = (e: PointerEvent) => {
+      x = e.clientX;
+      y = e.clientY;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  let inner: React.ReactNode = null;
+  if (content.kind === "mosaic") {
+    const cols = 9;
+    inner = (
+      <div className="absolute -inset-[25%] flex rotate-[-9deg] gap-4">
+        {Array.from({ length: cols }).map((_, c) => (
+          <div key={c} className={`flex-1 flex-col gap-4 ${c % 2 ? "translate-y-[-12%]" : ""} ${c >= 4 ? "hidden md:flex" : "flex"}`}>
+            {Array.from({ length: 6 }).map((__, r) => {
+              const slug = content.slugs[(c * 3 + r * 5) % content.slugs.length];
+              return (
+                <div key={r} className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl ring-1 ring-gold/30">
+                  <Image src={`/videos/${slug}.jpg`} alt="" fill sizes="220px" loading="eager" className="object-cover" />
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    );
+  } else if (content.kind === "logos") {
+    inner = (
+      <div className="absolute -inset-[20%] grid rotate-[-7deg] grid-cols-6 content-center gap-5 md:grid-cols-8">
+        {Array.from({ length: 48 }).map((_, i) => (
+          <div key={i} className="grid aspect-square place-items-center rounded-3xl border border-gold/30 bg-white/[0.06]">
+            <div className="relative h-1/2 w-1/2">
+              <Image src={content.logos[i % content.logos.length]} alt="" fill sizes="120px" className="object-contain" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  } else {
+    inner = <Image src={content.src} alt="" fill sizes="100vw" className="object-cover" />;
+  }
+
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className="section-reveal pointer-events-none absolute inset-0 overflow-hidden"
+    >
+      <div className="section-reveal-layer absolute inset-0">{inner}</div>
+      <div className="section-reveal-glow absolute inset-0" />
+    </div>
+  );
+}
+
+const revealUGC = ["ai-ugc-1", "ai-ugc-2", "ai-ugc-3", "ai-ugc-4", "talking-object-1", "talking-object-2", "vsl-1", "vsl-2", "vsl-3"];
+const revealStyles = ["claymation-1", "2d-animation-1", "skeleton-1", "zack-d-films-1", "claymation-2", "2d-animation-2", "skeleton-2", "zack-d-films-2", "claymation-3", "2d-animation-3", "skeleton-3"];
+const revealVoices = ["ai-podcast-1", "ai-singing-1", "ai-podcast-2", "ai-singing-2", "ai-podcast-3", "ai-singing-3", "ai-podcast-4"];
+const revealAll = Array.from(videoSlugs);
+const brandLogosForReveal = brands.map((b) => b.logo).filter((l): l is string => Boolean(l));
+
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
@@ -2167,6 +2287,7 @@ export default function Home() {
 
       {/* ── ABOUT ─────────────────────────────────────────────────────────── */}
       <section id="about" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionReveal content={{ kind: "mosaic", slugs: revealAll }} />
         <div className="mx-auto max-w-[1540px]">
           <Reveal>
             <SectionEyebrow>About Me</SectionEyebrow>
@@ -2205,6 +2326,7 @@ export default function Home() {
 
       {/* ── SERVICES ──────────────────────────────────────────────────────── */}
       <section id="services" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionReveal content={{ kind: "mosaic", slugs: revealUGC }} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-1/2 top-40 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-gold/[0.05] blur-[150px]" />
         </Parallax>
@@ -2296,6 +2418,7 @@ export default function Home() {
 
       {/* ── WORK: PORTFOLIO + SAMPLES (combined) ──────────────────────────── */}
       <section id="portfolio" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionReveal content={{ kind: "mosaic", slugs: revealStyles }} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute right-[5%] top-40 h-[480px] w-[480px] rounded-full bg-gold/[0.06] blur-[140px]" />
           <div className="pointer-events-none absolute bottom-40 left-[8%] h-[520px] w-[620px] rounded-full bg-gold/[0.05] blur-[150px]" />
@@ -2512,6 +2635,7 @@ export default function Home() {
 
       {/* ── EXPERIENCE ────────────────────────────────────────────────────── */}
       <section id="experience" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionReveal content={{ kind: "logos", logos: brandLogosForReveal }} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-[5%] top-[20%] h-[460px] w-[460px] rounded-full bg-gold/[0.08] blur-[140px]" />
         </Parallax>
@@ -2574,6 +2698,7 @@ export default function Home() {
 
       {/* ── TESTIMONIALS ──────────────────────────────────────────────────── */}
       <section id="testimonials" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionReveal content={{ kind: "mosaic", slugs: revealVoices }} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-1/2 top-1/3 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
         </Parallax>
@@ -2619,6 +2744,7 @@ export default function Home() {
 
       {/* ── CONTACT ───────────────────────────────────────────────────────── */}
       <section id="contact" className="relative px-5 py-28 md:px-8 xl:px-12">
+        <SectionReveal content={{ kind: "image", src: "/images/editing-setup.png" }} />
         <div className="pointer-events-none absolute inset-0 opacity-10 [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)]">
           <Image src="/images/editing-setup.png" alt="" fill className="object-cover" />
         </div>
