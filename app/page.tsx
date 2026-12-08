@@ -1358,6 +1358,16 @@ function useSmoothScroll() {
   }, []);
 }
 
+// Sweeping gold light trails for the intro (viewBox 1600x900, sliced to cover the screen)
+const LIGHT_TRAILS = [
+  { d: "M -120 140 C 320 -80 180 720 880 640 S 1520 300 1760 1000", delay: 0.25, dur: 1.9, w: 3 },
+  { d: "M 1720 -60 C 1300 280 1520 620 900 720 S 180 900 -160 560", delay: 0.55, dur: 2.0, w: 2.4 },
+  { d: "M -140 560 C 300 300 720 940 1120 520 S 1520 80 1760 180", delay: 0.85, dur: 1.8, w: 3.2 },
+  { d: "M 380 -120 C 330 300 620 520 820 470 S 1420 700 1300 1020", delay: 1.05, dur: 1.7, w: 2 },
+  { d: "M 1760 700 C 1220 460 920 200 520 300 S -20 520 -120 940", delay: 1.3, dur: 1.7, w: 2.6 },
+  { d: "M -100 820 C 400 640 600 120 1000 160 S 1500 420 1740 300", delay: 1.55, dur: 1.5, w: 1.8 },
+];
+
 function Intro({ onDone }: { onDone: () => void }) {
   const [show, setShow] = useState(true);
   const [count, setCount] = useState(0);
@@ -1376,7 +1386,7 @@ function Intro({ onDone }: { onDone: () => void }) {
     window.__lenis?.stop();
     document.documentElement.style.overflow = "hidden";
     const controls = animate(0, 100, {
-      duration: 2.2,
+      duration: 2.5,
       ease: [0.65, 0, 0.35, 1],
       onUpdate: (v) => setCount(Math.round(v)),
     });
@@ -1388,7 +1398,7 @@ function Intro({ onDone }: { onDone: () => void }) {
       document.documentElement.style.overflow = "";
       window.__lenis?.start();
       onDone();
-    }, 2700);
+    }, 3350);
     return () => {
       controls.stop();
       window.clearTimeout(t);
@@ -1399,22 +1409,81 @@ function Intro({ onDone }: { onDone: () => void }) {
   return (
     <AnimatePresence>
       {show && (
-        <motion.div className="fixed inset-0 z-[100]" exit={{ pointerEvents: "none" }}>
-          {/* Two curtains split open on exit */}
+        <motion.div
+          className="fixed inset-0 z-[100] overflow-hidden bg-[#050505]"
+          exit={{ opacity: 0 }}
+          transition={{ duration: 1.1, ease: [0.4, 0, 0.2, 1] }}
+        >
+          {/* ambient glow */}
           <motion.div
-            className="absolute inset-x-0 top-0 h-1/2 bg-[#050505]"
-            exit={{ y: "-100%" }}
-            transition={{ duration: 1.3, ease: [0.76, 0, 0.24, 1] }}
+            className="absolute left-1/2 top-1/2 h-[60vmin] w-[60vmin] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold/20 blur-[90px]"
+            initial={{ opacity: 0, scale: 0.6 }}
+            animate={{ opacity: 1, scale: 1.1 }}
+            transition={{ duration: 2.6, ease: premiumEase }}
           />
-          <motion.div
-            className="absolute inset-x-0 bottom-0 h-1/2 bg-[#050505]"
-            exit={{ y: "100%" }}
-            transition={{ duration: 1.3, ease: [0.76, 0, 0.24, 1] }}
-          />
+
+          {/* Light trails */}
+          <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
+            <defs>
+              <filter id="trail-glow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="9" />
+              </filter>
+              <linearGradient id="trail-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffb300" />
+                <stop offset="50%" stopColor="#ffe27a" />
+                <stop offset="100%" stopColor="#ffc400" />
+              </linearGradient>
+            </defs>
+            {LIGHT_TRAILS.map((t, i) => (
+              <g key={i}>
+                {/* faint residue the comet leaves behind */}
+                <motion.path
+                  d={t.d}
+                  pathLength={1}
+                  fill="none"
+                  stroke="url(#trail-grad)"
+                  strokeWidth={t.w * 0.45}
+                  strokeLinecap="round"
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: [0, 0.7, 0.32] }}
+                  transition={{ duration: t.dur, delay: t.delay, ease: [0.45, 0, 0.2, 1] }}
+                />
+                {/* glow halo of the comet */}
+                <motion.path
+                  d={t.d}
+                  pathLength={1}
+                  fill="none"
+                  stroke="#ffc400"
+                  strokeWidth={t.w * 8}
+                  strokeLinecap="round"
+                  strokeDasharray="0.34 1.6"
+                  filter="url(#trail-glow)"
+                  initial={{ strokeDashoffset: 0.34, opacity: 0 }}
+                  animate={{ strokeDashoffset: -1.1, opacity: [0, 0.9, 0.9, 0] }}
+                  transition={{ duration: t.dur, delay: t.delay, ease: [0.45, 0, 0.2, 1] }}
+                />
+                {/* bright white-gold core */}
+                <motion.path
+                  d={t.d}
+                  pathLength={1}
+                  fill="none"
+                  stroke="#fff8d6"
+                  strokeWidth={t.w * 1.4}
+                  strokeLinecap="round"
+                  strokeDasharray="0.3 1.6"
+                  initial={{ strokeDashoffset: 0.3, opacity: 0 }}
+                  animate={{ strokeDashoffset: -1.08, opacity: [0, 1, 1, 0] }}
+                  transition={{ duration: t.dur, delay: t.delay, ease: [0.45, 0, 0.2, 1] }}
+                />
+              </g>
+            ))}
+          </svg>
+
+          {/* Logo + loader */}
           <motion.div
             className="absolute inset-0 grid place-items-center"
-            exit={{ opacity: 0, scale: 1.08, filter: "blur(10px)" }}
-            transition={{ duration: 0.7, ease: premiumEase }}
+            animate={{ opacity: [1, 1, 0], scale: [1, 1, 1.06] }}
+            transition={{ duration: 3.1, times: [0, 0.85, 1], ease: "easeIn" }}
           >
             <div className="text-center">
               <div className="relative overflow-hidden">
@@ -1422,7 +1491,7 @@ function Intro({ onDone }: { onDone: () => void }) {
                   initial={{ y: "100%" }}
                   animate={{ y: 0 }}
                   transition={{ duration: 1.2, ease: premiumEase, delay: 0.15 }}
-                  className="display-title text-[7rem] leading-none text-white md:text-[10rem]"
+                  className="display-title text-[7rem] leading-none text-white drop-shadow-[0_0_30px_rgba(255,196,0,0.35)] md:text-[10rem]"
                 >
                   KB<span className="gold-fill-text gold-sheen">.</span>
                 </motion.p>
@@ -1444,6 +1513,23 @@ function Intro({ onDone }: { onDone: () => void }) {
               <p className="mt-4 font-mono text-xs tabular-nums text-white/40">{String(count).padStart(3, "0")}</p>
             </div>
           </motion.div>
+
+          {/* The big light beam that sweeps through */}
+          <motion.div
+            className="pointer-events-none absolute left-1/2 top-1/2 h-[34vmin] w-[220vmax] rounded-[50%] [background:radial-gradient(ellipse_at_center,#ffffff_0%,#fff3b0_14%,#ffc400_34%,rgba(255,196,0,0.35)_55%,transparent_72%)] blur-[18px]"
+            style={{ rotate: -28, x: "-50%", y: "-50%" }}
+            initial={{ opacity: 0, scaleY: 0.15, scaleX: 0.3, translateX: "-70%" }}
+            animate={{ opacity: [0, 1, 1], scaleY: [0.15, 0.6, 3.5], scaleX: [0.3, 1, 1.4], translateX: ["-70%", "0%", "10%"] }}
+            transition={{ duration: 0.75, delay: 2.45, times: [0, 0.55, 1], ease: [0.7, 0, 0.3, 1] }}
+          />
+
+          {/* Flash that washes into the site */}
+          <motion.div
+            className="pointer-events-none absolute inset-0 [background:radial-gradient(circle_at_55%_45%,#fffbe6_0%,#ffe27a_40%,#ffc400_100%)]"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: [0, 1] }}
+            transition={{ duration: 0.35, delay: 2.95, ease: "easeIn" }}
+          />
         </motion.div>
       )}
     </AnimatePresence>
