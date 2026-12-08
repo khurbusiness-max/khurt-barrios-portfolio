@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Lenis from "lenis";
+import { sfx } from "./sfx";
 import "lenis/dist/lenis.css";
 
 // ─── DATA ─────────────────────────────────────────────────────────────────────
@@ -1317,6 +1318,62 @@ function cleanUrl() {
   }
 }
 
+function useSfx() {
+  useEffect(() => {
+    sfx.init();
+    let lastEl: Element | null = null;
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const el = (e.target as HTMLElement | null)?.closest?.("a,button,[data-cursor]") ?? null;
+      if (el && el !== lastEl) sfx.hover();
+      lastEl = el;
+    };
+    const down = (e: PointerEvent) => {
+      const el = (e.target as HTMLElement | null)?.closest?.("a,button") as HTMLElement | null;
+      if (!el || el.dataset.sfx === "none") return;
+      // let the AudioContext unlock first on the very first gesture
+      window.setTimeout(() => (el.dataset.sfx === "tab" ? sfx.tab() : sfx.click()), 0);
+    };
+    document.addEventListener("pointerover", over, { passive: true });
+    document.addEventListener("pointerdown", down, { passive: true });
+    return () => {
+      document.removeEventListener("pointerover", over);
+      document.removeEventListener("pointerdown", down);
+    };
+  }, []);
+}
+
+function SoundToggle({ className = "" }: { className?: string }) {
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    setOn(sfx.isOn());
+    return sfx.subscribe(setOn);
+  }, []);
+  return (
+    <button
+      type="button"
+      data-sfx="none"
+      onClick={() => sfx.set(!on)}
+      aria-label={on ? "Mute sound effects" : "Turn sound effects on"}
+      aria-pressed={on}
+      className={`group relative grid h-11 w-11 place-items-center rounded-full border transition duration-500 ${
+        on ? "border-gold/60 text-gold" : "border-white/15 text-white/40 hover:text-white/70"
+      } ${className}`}
+    >
+      <span className="flex h-4 items-end gap-[3px]">
+        {[0, 1, 2, 3].map((i) => (
+          <motion.span
+            key={i}
+            className="w-[3px] rounded-full bg-current"
+            animate={on ? { height: ["30%", "100%", "45%", "80%", "30%"] } : { height: "25%" }}
+            transition={on ? { duration: 1.1 + i * 0.17, repeat: Infinity, ease: "easeInOut", delay: i * 0.12 } : { duration: 0.4 }}
+          />
+        ))}
+      </span>
+    </button>
+  );
+}
+
 function useSmoothScroll() {
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1813,6 +1870,7 @@ function useSparkBursts() {
   const [bursts, setBursts] = useState<{ id: number; x: number; y: number }[]>([]);
   const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest("a,button")) return;
+    window.setTimeout(() => sfx.sparkle(), 0);
     const r = e.currentTarget.getBoundingClientRect();
     const id = Date.now() + Math.random();
     setBursts((b) => [...b.slice(-4), { id, x: e.clientX - r.left, y: e.clientY - r.top }]);
@@ -1983,6 +2041,7 @@ const brandLogosForReveal = brands.map((b) => b.logo).filter((l): l is string =>
 
 export default function Home() {
   useSmoothScroll();
+  useSfx();
   const [active, setActive] = useState("home");
   const [introDone, setIntroDone] = useState(false);
   const finishIntro = useCallback(() => setIntroDone(true), []);
@@ -2080,7 +2139,8 @@ export default function Home() {
             })}
           </div>
 
-          <div className="hidden lg:block">
+          <div className="hidden items-center gap-3 lg:flex">
+            <SoundToggle />
             <Magnetic>
               <a
                 href="#contact"
@@ -2092,13 +2152,16 @@ export default function Home() {
             </Magnetic>
           </div>
 
+          <div className="relative z-[60] flex items-center gap-2 lg:hidden">
+          <SoundToggle />
           <button
-            className="relative z-[60] grid h-11 w-11 place-items-center rounded-full border border-gold/60 text-gold lg:hidden"
+            className="relative grid h-11 w-11 place-items-center rounded-full border border-gold/60 text-gold"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Toggle menu"
           >
             {menuOpen ? <X /> : <Menu />}
           </button>
+          </div>
         </nav>
 
         <AnimatePresence>
@@ -2445,6 +2508,7 @@ export default function Home() {
                     return (
                       <button
                         key={item.eyebrow}
+                        data-sfx="tab"
                         onClick={() => setCurrentSlide(i)}
                         className={`group relative flex items-center gap-3 rounded-2xl px-4 py-3.5 text-left lg:gap-4 lg:px-5 transition-colors duration-700 lg:py-6 ${
                           on ? "text-white" : "text-white/40 hover:text-white/75"
@@ -2562,6 +2626,7 @@ export default function Home() {
                   return (
                     <button
                       key={style.id}
+                      data-sfx="tab"
                       onClick={() => setActiveStyle(style.id)}
                       className={`relative rounded-full px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-colors duration-500 md:px-5 ${
                         on ? "text-black" : "text-white/60 hover:text-white"
@@ -2609,7 +2674,10 @@ export default function Home() {
                             slug={`${style.id}-${i + 1}`}
                             label={`${style.title} · Sample ${i + 1}`}
                             hasVideo={videoSlugs.has(`${style.id}-${i + 1}`)}
-                            onOpen={(slug, label) => setOpenVideo({ slug, label })}
+                            onOpen={(slug, label) => {
+                              sfx.whoosh();
+                              setOpenVideo({ slug, label });
+                            }}
                           />
                         </motion.div>
                       ))}
