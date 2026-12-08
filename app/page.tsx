@@ -17,6 +17,8 @@ import {
   Instagram,
   Mail,
   Menu,
+  Moon,
+  Sun,
   MessageCircle,
   MonitorSmartphone,
   PenTool,
@@ -33,7 +35,6 @@ import {
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Lenis from "lenis";
-import { sfx } from "./sfx";
 import "lenis/dist/lenis.css";
 
 // ─── DATA ─────────────────────────────────────────────────────────────────────
@@ -512,6 +513,7 @@ function VideoLightbox({
           exit={{ opacity: 0 }}
           onClick={onClose}
           data-lenis-prevent
+          data-keep-dark
           className="fixed inset-0 z-[80] grid place-items-center bg-black/90 p-4 backdrop-blur-xl"
         >
           <motion.div
@@ -1318,58 +1320,55 @@ function cleanUrl() {
   }
 }
 
-function useSfx() {
+function ThemeToggle({ className = "" }: { className?: string }) {
+  const [light, setLight] = useState(false);
   useEffect(() => {
-    sfx.init();
-    let lastEl: Element | null = null;
-    const over = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      const el = (e.target as HTMLElement | null)?.closest?.("a,button,[data-cursor]") ?? null;
-      if (el && el !== lastEl) sfx.hover();
-      lastEl = el;
-    };
-    const down = (e: PointerEvent) => {
-      const el = (e.target as HTMLElement | null)?.closest?.("a,button") as HTMLElement | null;
-      if (!el || el.dataset.sfx === "none") return;
-      // let the AudioContext unlock first on the very first gesture
-      window.setTimeout(() => (el.dataset.sfx === "tab" ? sfx.tab() : sfx.click()), 0);
-    };
-    document.addEventListener("pointerover", over, { passive: true });
-    document.addEventListener("pointerdown", down, { passive: true });
-    return () => {
-      document.removeEventListener("pointerover", over);
-      document.removeEventListener("pointerdown", down);
-    };
+    setLight(document.documentElement.dataset.theme === "light");
   }, []);
-}
-
-function SoundToggle({ className = "" }: { className?: string }) {
-  const [on, setOn] = useState(true);
-  useEffect(() => {
-    setOn(sfx.isOn());
-    return sfx.subscribe(setOn);
-  }, []);
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const next = !light;
+    const apply = () => {
+      if (next) document.documentElement.dataset.theme = "light";
+      else delete document.documentElement.dataset.theme;
+      try {
+        localStorage.setItem("kb-theme", next ? "light" : "dark");
+      } catch {}
+      setLight(next);
+    };
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
+    if (!doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      apply();
+      return;
+    }
+    const x = e.clientX;
+    const y = e.clientY;
+    const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const vt = doc.startViewTransition(apply);
+    vt.ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+        { duration: 900, easing: "cubic-bezier(0.76, 0, 0.24, 1)", pseudoElement: "::view-transition-new(root)" }
+      );
+    });
+  };
   return (
     <button
       type="button"
-      data-sfx="none"
-      onClick={() => sfx.set(!on)}
-      aria-label={on ? "Mute sound effects" : "Turn sound effects on"}
-      aria-pressed={on}
-      className={`group relative grid h-11 w-11 place-items-center rounded-full border transition duration-500 ${
-        on ? "border-gold/60 text-gold" : "border-white/15 text-white/40 hover:text-white/70"
-      } ${className}`}
+      onClick={toggle}
+      aria-label={light ? "Switch to dark mode" : "Switch to light mode"}
+      className={`relative grid h-11 w-11 place-items-center overflow-hidden rounded-full border border-gold/60 text-gold transition duration-500 ${className}`}
     >
-      <span className="flex h-4 items-end gap-[3px]">
-        {[0, 1, 2, 3].map((i) => (
-          <motion.span
-            key={i}
-            className="w-[3px] rounded-full bg-current"
-            animate={on ? { height: ["30%", "100%", "45%", "80%", "30%"] } : { height: "25%" }}
-            transition={on ? { duration: 1.1 + i * 0.17, repeat: Infinity, ease: "easeInOut", delay: i * 0.12 } : { duration: 0.4 }}
-          />
-        ))}
-      </span>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={light ? "sun" : "moon"}
+          initial={{ y: 18, rotate: -90, opacity: 0 }}
+          animate={{ y: 0, rotate: 0, opacity: 1 }}
+          exit={{ y: -18, rotate: 90, opacity: 0 }}
+          transition={{ duration: 0.5, ease: premiumEase }}
+        >
+          {light ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+        </motion.span>
+      </AnimatePresence>
     </button>
   );
 }
@@ -1425,10 +1424,17 @@ const LIGHT_TRAILS = [
   { d: "M -100 820 C 400 640 600 120 1000 160 S 1500 420 1740 300", delay: 1.55, dur: 1.5, w: 1.8 },
 ];
 
+// Intro timeline (seconds from when the hand video starts playing)
+const INTRO = { pop: 1.75, fadeVideo: 2.9, load: 2.7, loadDur: 2.1, beam: 4.85, flash: 5.3, end: 5.7 };
+
 function Intro({ onDone }: { onDone: () => void }) {
   const [show, setShow] = useState(true);
+  const [started, setStarted] = useState(false);
   const [count, setCount] = useState(0);
+  const [wide, setWide] = useState(true);
+  const vid = useRef<HTMLVideoElement>(null);
 
+  // decide + lock scrolling
   useEffect(() => {
     let seen = false;
     try {
@@ -1440,10 +1446,23 @@ function Intro({ onDone }: { onDone: () => void }) {
       onDone();
       return;
     }
+    setWide(window.innerWidth / window.innerHeight > 0.9);
     window.__lenis?.stop();
     document.documentElement.style.overflow = "hidden";
+    // if the video can't start quickly, run the timeline anyway
+    const fallback = window.setTimeout(() => setStarted(true), 1600);
+    return () => {
+      window.clearTimeout(fallback);
+      document.documentElement.style.overflow = "";
+    };
+  }, [onDone]);
+
+  // run the timeline once started
+  useEffect(() => {
+    if (!started) return;
     const controls = animate(0, 100, {
-      duration: 2.5,
+      duration: INTRO.loadDur,
+      delay: INTRO.load,
       ease: [0.65, 0, 0.35, 1],
       onUpdate: (v) => setCount(Math.round(v)),
     });
@@ -1455,138 +1474,140 @@ function Intro({ onDone }: { onDone: () => void }) {
       document.documentElement.style.overflow = "";
       window.__lenis?.start();
       onDone();
-    }, 3350);
+    }, INTRO.end * 1000);
     return () => {
       controls.stop();
       window.clearTimeout(t);
-      document.documentElement.style.overflow = "";
     };
-  }, [onDone]);
+  }, [started, onDone]);
+
+  const src = wide ? "/bg/intro-wide" : "/bg/intro-tall";
 
   return (
     <AnimatePresence>
       {show && (
         <motion.div
+          data-keep-dark
           className="fixed inset-0 z-[100] overflow-hidden bg-[#050505]"
           exit={{ opacity: 0 }}
           transition={{ duration: 1.1, ease: [0.4, 0, 0.2, 1] }}
         >
-          {/* ambient glow */}
-          <motion.div
-            className="absolute left-1/2 top-1/2 h-[60vmin] w-[60vmin] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold/20 blur-[90px]"
-            initial={{ opacity: 0, scale: 0.6 }}
-            animate={{ opacity: 1, scale: 1.1 }}
-            transition={{ duration: 2.6, ease: premiumEase }}
+          {/* 1 — the human & AI hands reach and touch */}
+          <motion.video
+            ref={vid}
+            key={src}
+            src={`${src}.mp4`}
+            poster={`${src}.jpg`}
+            muted
+            playsInline
+            autoPlay
+            preload="auto"
+            onPlaying={() => setStarted(true)}
+            className="absolute inset-0 h-full w-full object-cover"
+            initial={{ opacity: 1, scale: 1 }}
+            animate={started ? { opacity: [1, 1, 0.22], scale: [1, 1.04, 1.12] } : { opacity: 1 }}
+            transition={{ duration: INTRO.fadeVideo + 0.9, times: [0, INTRO.fadeVideo / (INTRO.fadeVideo + 0.9), 1], ease: "easeInOut" }}
           />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(5,5,5,0.75)_100%)]" />
 
-          {/* Light trails */}
-          <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
-            <defs>
-              <filter id="trail-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="9" />
-              </filter>
-              <linearGradient id="trail-grad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#ffb300" />
-                <stop offset="50%" stopColor="#ffe27a" />
-                <stop offset="100%" stopColor="#ffc400" />
-              </linearGradient>
-            </defs>
-            {LIGHT_TRAILS.map((t, i) => (
-              <g key={i}>
-                {/* faint residue the comet leaves behind */}
-                <motion.path
-                  d={t.d}
-                  pathLength={1}
-                  fill="none"
-                  stroke="url(#trail-grad)"
-                  strokeWidth={t.w * 0.45}
-                  strokeLinecap="round"
-                  initial={{ pathLength: 0, opacity: 0 }}
-                  animate={{ pathLength: 1, opacity: [0, 0.7, 0.32] }}
-                  transition={{ duration: t.dur, delay: t.delay, ease: [0.45, 0, 0.2, 1] }}
+          {started && (
+            <>
+              {/* 2 — KB. pops in the middle at the moment of touch */}
+              <div className="absolute inset-0 grid place-items-center">
+                <motion.span
+                  className="absolute h-40 w-40 rounded-full border-2 border-[#fff3c4]"
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={{ scale: [0, 6], opacity: [0.9, 0] }}
+                  transition={{ duration: 1.3, delay: INTRO.pop, ease: [0.16, 1, 0.3, 1] }}
                 />
-                {/* glow halo of the comet */}
-                <motion.path
-                  d={t.d}
-                  pathLength={1}
-                  fill="none"
-                  stroke="#ffc400"
-                  strokeWidth={t.w * 8}
-                  strokeLinecap="round"
-                  strokeDasharray="0.34 1.6"
-                  filter="url(#trail-glow)"
-                  initial={{ strokeDashoffset: 0.34, opacity: 0 }}
-                  animate={{ strokeDashoffset: -1.1, opacity: [0, 0.9, 0.9, 0] }}
-                  transition={{ duration: t.dur, delay: t.delay, ease: [0.45, 0, 0.2, 1] }}
+                <motion.span
+                  className="absolute h-[70vmin] w-[70vmin] rounded-full bg-gold/30 blur-[90px]"
+                  initial={{ opacity: 0, scale: 0.4 }}
+                  animate={{ opacity: [0, 1, 0.6], scale: [0.4, 1.1, 1] }}
+                  transition={{ duration: 1.6, delay: INTRO.pop, ease: premiumEase }}
                 />
-                {/* bright white-gold core */}
-                <motion.path
-                  d={t.d}
-                  pathLength={1}
-                  fill="none"
-                  stroke="#fff8d6"
-                  strokeWidth={t.w * 1.4}
-                  strokeLinecap="round"
-                  strokeDasharray="0.3 1.6"
-                  initial={{ strokeDashoffset: 0.3, opacity: 0 }}
-                  animate={{ strokeDashoffset: -1.08, opacity: [0, 1, 1, 0] }}
-                  transition={{ duration: t.dur, delay: t.delay, ease: [0.45, 0, 0.2, 1] }}
-                />
-              </g>
-            ))}
-          </svg>
-
-          {/* Logo + loader */}
-          <motion.div
-            className="absolute inset-0 grid place-items-center"
-            animate={{ opacity: [1, 1, 0], scale: [1, 1, 1.06] }}
-            transition={{ duration: 3.1, times: [0, 0.85, 1], ease: "easeIn" }}
-          >
-            <div className="text-center">
-              <div className="relative overflow-hidden">
-                <motion.p
-                  initial={{ y: "100%" }}
-                  animate={{ y: 0 }}
-                  transition={{ duration: 1.2, ease: premiumEase, delay: 0.15 }}
-                  className="display-title text-[7rem] leading-none text-white drop-shadow-[0_0_30px_rgba(255,196,0,0.35)] md:text-[10rem]"
-                >
-                  KB<span className="gold-fill-text gold-sheen">.</span>
-                </motion.p>
+                <div className="relative text-center">
+                  <motion.p
+                    initial={{ scale: 0.3, opacity: 0, filter: "blur(18px)" }}
+                    animate={{ scale: [0.3, 1.12, 1], opacity: [0, 1, 1], filter: ["blur(18px)", "blur(0px)", "blur(0px)"] }}
+                    transition={{ duration: 1.1, delay: INTRO.pop, times: [0, 0.55, 1], ease: [0.16, 1, 0.3, 1] }}
+                    className="display-title text-[8rem] leading-none text-white drop-shadow-[0_0_40px_rgba(255,196,0,0.6)] md:text-[12rem]"
+                  >
+                    KB<span className="gold-fill-text">.</span>
+                  </motion.p>
+                  <motion.p
+                    initial={{ opacity: 0, letterSpacing: "0.2em", y: 10 }}
+                    animate={{ opacity: 1, letterSpacing: "0.6em", y: 0 }}
+                    transition={{ duration: 1.4, ease: premiumEase, delay: INTRO.pop + 0.45 }}
+                    className="mt-2 text-[11px] font-bold uppercase text-gold md:text-xs"
+                  >
+                    Khurt Barrios · Media
+                  </motion.p>
+                  {/* 3 — loading */}
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.6, delay: INTRO.load }}
+                  >
+                    <div className="mx-auto mt-10 h-px w-56 overflow-hidden bg-white/10">
+                      <div
+                        className="h-full bg-gradient-to-r from-gold/40 via-gold to-[#fff3b0] shadow-[0_0_12px_rgba(255,196,0,0.9)]"
+                        style={{ width: `${count}%` }}
+                      />
+                    </div>
+                    <p className="mt-4 font-mono text-xs tabular-nums text-white/50">{String(count).padStart(3, "0")}</p>
+                  </motion.div>
+                </div>
               </div>
-              <motion.p
-                initial={{ opacity: 0, letterSpacing: "0.2em" }}
-                animate={{ opacity: 1, letterSpacing: "0.6em" }}
-                transition={{ duration: 1.6, ease: premiumEase, delay: 0.5 }}
-                className="mt-3 text-[11px] font-bold uppercase text-gold"
-              >
-                Khurt Barrios · Media
-              </motion.p>
-              <div className="mx-auto mt-10 h-px w-56 overflow-hidden bg-white/10">
-                <motion.div
-                  className="h-full bg-gradient-to-r from-gold/40 via-gold to-[#fff3b0] shadow-[0_0_12px_rgba(255,196,0,0.9)]"
-                  style={{ width: `${count}%` }}
-                />
-              </div>
-              <p className="mt-4 font-mono text-xs tabular-nums text-white/40">{String(count).padStart(3, "0")}</p>
-            </div>
-          </motion.div>
 
-          {/* The big light beam that sweeps through */}
-          <motion.div
-            className="pointer-events-none absolute left-1/2 top-1/2 h-[34vmin] w-[220vmax] rounded-[50%] [background:radial-gradient(ellipse_at_center,#ffffff_0%,#fff3b0_14%,#ffc400_34%,rgba(255,196,0,0.35)_55%,transparent_72%)] blur-[18px]"
-            style={{ rotate: -28, x: "-50%", y: "-50%" }}
-            initial={{ opacity: 0, scaleY: 0.15, scaleX: 0.3, translateX: "-70%" }}
-            animate={{ opacity: [0, 1, 1], scaleY: [0.15, 0.6, 3.5], scaleX: [0.3, 1, 1.4], translateX: ["-70%", "0%", "10%"] }}
-            transition={{ duration: 0.75, delay: 2.45, times: [0, 0.55, 1], ease: [0.7, 0, 0.3, 1] }}
-          />
+              {/* gold light trails while loading */}
+              <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 h-full w-full">
+                <defs>
+                  <filter id="trail-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="9" />
+                  </filter>
+                  <linearGradient id="trail-grad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#ffb300" />
+                    <stop offset="50%" stopColor="#ffe27a" />
+                    <stop offset="100%" stopColor="#ffc400" />
+                  </linearGradient>
+                </defs>
+                {LIGHT_TRAILS.map((t, i) => {
+                  const d0 = INTRO.load + t.delay * 0.8;
+                  const dur = t.dur * 0.85;
+                  return (
+                    <g key={i}>
+                      <motion.path d={t.d} pathLength={1} fill="none" stroke="url(#trail-grad)" strokeWidth={t.w * 0.45} strokeLinecap="round"
+                        initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: [0, 0.7, 0.32] }}
+                        transition={{ duration: dur, delay: d0, ease: [0.45, 0, 0.2, 1] }} />
+                      <motion.path d={t.d} pathLength={1} fill="none" stroke="#ffc400" strokeWidth={t.w * 8} strokeLinecap="round" strokeDasharray="0.34 1.6" filter="url(#trail-glow)"
+                        initial={{ strokeDashoffset: 0.34, opacity: 0 }} animate={{ strokeDashoffset: -1.1, opacity: [0, 0.9, 0.9, 0] }}
+                        transition={{ duration: dur, delay: d0, ease: [0.45, 0, 0.2, 1] }} />
+                      <motion.path d={t.d} pathLength={1} fill="none" stroke="#fff8d6" strokeWidth={t.w * 1.4} strokeLinecap="round" strokeDasharray="0.3 1.6"
+                        initial={{ strokeDashoffset: 0.3, opacity: 0 }} animate={{ strokeDashoffset: -1.08, opacity: [0, 1, 1, 0] }}
+                        transition={{ duration: dur, delay: d0, ease: [0.45, 0, 0.2, 1] }} />
+                    </g>
+                  );
+                })}
+              </svg>
 
-          {/* Flash that washes into the site */}
-          <motion.div
-            className="pointer-events-none absolute inset-0 [background:radial-gradient(circle_at_55%_45%,#fffbe6_0%,#ffe27a_40%,#ffc400_100%)]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: [0, 1] }}
-            transition={{ duration: 0.35, delay: 2.95, ease: "easeIn" }}
-          />
+              {/* beam sweep */}
+              <motion.div
+                className="pointer-events-none absolute left-1/2 top-1/2 h-[34vmin] w-[220vmax] rounded-[50%] [background:radial-gradient(ellipse_at_center,#ffffff_0%,#fff3b0_14%,#ffc400_34%,rgba(255,196,0,0.35)_55%,transparent_72%)] blur-[18px]"
+                style={{ rotate: -28, x: "-50%", y: "-50%" }}
+                initial={{ opacity: 0, scaleY: 0.15, scaleX: 0.3, translateX: "-70%" }}
+                animate={{ opacity: [0, 1, 1], scaleY: [0.15, 0.6, 3.5], scaleX: [0.3, 1, 1.4], translateX: ["-70%", "0%", "10%"] }}
+                transition={{ duration: 0.75, delay: INTRO.beam, times: [0, 0.55, 1], ease: [0.7, 0, 0.3, 1] }}
+              />
+              {/* flash into the site */}
+              <motion.div
+                className="pointer-events-none absolute inset-0 [background:radial-gradient(circle_at_55%_45%,#fffbe6_0%,#ffe27a_40%,#ffc400_100%)]"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: [0, 1] }}
+                transition={{ duration: 0.35, delay: INTRO.flash, ease: "easeIn" }}
+              />
+            </>
+          )}
         </motion.div>
       )}
     </AnimatePresence>
@@ -1870,7 +1891,6 @@ function useSparkBursts() {
   const [bursts, setBursts] = useState<{ id: number; x: number; y: number }[]>([]);
   const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest("a,button")) return;
-    window.setTimeout(() => sfx.sparkle(), 0);
     const r = e.currentTarget.getBoundingClientRect();
     const id = Date.now() + Math.random();
     setBursts((b) => [...b.slice(-4), { id, x: e.clientX - r.left, y: e.clientY - r.top }]);
@@ -1917,31 +1937,47 @@ function useSparkBursts() {
   return { onPointerDown, layer };
 }
 
-// Hidden background revealed by a cursor "flashlight" (desktop) or a slowly
-// wandering light (touch). Every section hides something different.
-type RevealKind =
-  | { kind: "mosaic"; slugs: string[] }
-  | { kind: "logos"; logos: string[] }
-  | { kind: "image"; src: string };
+// Ambient background video per section. It stays pinned to the screen while the
+// section scrolls, is softly visible, and the cursor "flashlight" brightens it.
+function SectionVideo({ src, base = 0.28 }: { src: string; base?: number }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const pin = useRef<HTMLDivElement>(null);
+  const vid = useRef<HTMLVideoElement>(null);
 
-function SectionReveal({ content }: { content: RevealKind }) {
-  const radius = 300;
-  const ref = useRef<HTMLDivElement>(null);
+  // play only while on screen
   useEffect(() => {
-    const el = ref.current;
+    const el = wrap.current;
+    const v = vid.current;
+    if (!el || !v) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          if (!v.src) v.src = `/bg/${src}.mp4`;
+          if (!reduced) v.play().catch(() => {});
+        } else {
+          v.pause();
+        }
+      },
+      { rootMargin: "300px 0px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [src, wrap]);
+
+  // flashlight (desktop) / drifting light (touch)
+  useEffect(() => {
+    const el = pin.current;
     if (!el) return;
     if (!window.matchMedia("(pointer: fine)").matches) {
-      // Touch: a light drifts around whatever part of the section is on screen.
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       let loop = 0;
       const seed = Math.random() * 10;
       const step = (t: number) => {
         const r = el.getBoundingClientRect();
-        const s = t / 1000 + seed;
-        const fx = r.width * (0.5 + 0.36 * Math.sin(s / 2.3));
-        const fy = window.innerHeight * (0.5 + 0.3 * Math.cos(s / 3.1)) - r.top;
-        el.style.setProperty("--fx", `${fx}px`);
-        el.style.setProperty("--fy", `${fy}px`);
+        const k = t / 1000 + seed;
+        el.style.setProperty("--fx", `${r.width * (0.5 + 0.36 * Math.sin(k / 2.3))}px`);
+        el.style.setProperty("--fy", `${r.height * (0.5 + 0.3 * Math.cos(k / 3.1))}px`);
         loop = requestAnimationFrame(step);
       };
       const io = new IntersectionObserver(([entry]) => {
@@ -1958,14 +1994,13 @@ function SectionReveal({ content }: { content: RevealKind }) {
       };
     }
     let raf = 0;
-    let x = 0;
-    let y = 0;
+    let x = -9999;
+    let y = -9999;
     const tick = () => {
       raf = 0;
       const r = el.getBoundingClientRect();
-      const inside = x > r.left - radius && x < r.right + radius && y > r.top - radius && y < r.bottom + radius;
-      el.style.setProperty("--fx", inside ? `${x - r.left}px` : "-9999px");
-      el.style.setProperty("--fy", inside ? `${y - r.top}px` : "-9999px");
+      el.style.setProperty("--fx", `${x - r.left}px`);
+      el.style.setProperty("--fy", `${y - r.top}px`);
     };
     const onMove = (e: PointerEvent) => {
       x = e.clientX;
@@ -1984,64 +2019,28 @@ function SectionReveal({ content }: { content: RevealKind }) {
     };
   }, []);
 
-  let inner: React.ReactNode = null;
-  if (content.kind === "mosaic") {
-    const cols = 9;
-    inner = (
-      <div className="absolute -inset-[25%] flex rotate-[-9deg] gap-4">
-        {Array.from({ length: cols }).map((_, c) => (
-          <div key={c} className={`flex-1 flex-col gap-4 ${c % 2 ? "translate-y-[-12%]" : ""} ${c >= 4 ? "hidden md:flex" : "flex"}`}>
-            {Array.from({ length: 6 }).map((__, r) => {
-              const slug = content.slugs[(c * 3 + r * 5) % content.slugs.length];
-              return (
-                <div key={r} className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl ring-1 ring-gold/30">
-                  <Image src={`/videos/${slug}.jpg`} alt="" fill sizes="220px" loading="eager" className="object-cover" />
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    );
-  } else if (content.kind === "logos") {
-    inner = (
-      <div className="absolute -inset-[20%] grid rotate-[-7deg] grid-cols-6 content-center gap-5 md:grid-cols-8">
-        {Array.from({ length: 48 }).map((_, i) => (
-          <div key={i} className="grid aspect-square place-items-center rounded-3xl border border-gold/30 bg-white/[0.06]">
-            <div className="relative h-1/2 w-1/2">
-              <Image src={content.logos[i % content.logos.length]} alt="" fill sizes="120px" className="object-contain" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  } else {
-    inner = <Image src={content.src} alt="" fill sizes="100vw" className="object-cover" />;
-  }
-
   return (
-    <div
-      ref={ref}
-      aria-hidden="true"
-      className="section-reveal pointer-events-none absolute inset-0 overflow-hidden"
-    >
-      <div className="section-reveal-layer absolute inset-0">{inner}</div>
-      <div className="section-reveal-glow absolute inset-0" />
+    <div ref={wrap} aria-hidden="true" className="section-video pointer-events-none absolute inset-0">
+      <div ref={pin} style={{ ["--base" as string]: base }} className="section-video-pin sticky top-0 h-[100svh] w-full overflow-hidden">
+        <video
+          ref={vid}
+          poster={`/bg/${src}.jpg`}
+          muted
+          loop
+          playsInline
+          preload="none"
+          className="section-video-media absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="section-video-glow absolute inset-0" />
+      </div>
     </div>
   );
 }
-
-const revealUGC = ["ai-ugc-1", "ai-ugc-2", "ai-ugc-3", "ai-ugc-4", "talking-object-1", "talking-object-2", "vsl-1", "vsl-2", "vsl-3"];
-const revealStyles = ["claymation-1", "2d-animation-1", "skeleton-1", "zack-d-films-1", "claymation-2", "2d-animation-2", "skeleton-2", "zack-d-films-2", "claymation-3", "2d-animation-3", "skeleton-3"];
-const revealVoices = ["ai-podcast-1", "ai-singing-1", "ai-podcast-2", "ai-singing-2", "ai-podcast-3", "ai-singing-3", "ai-podcast-4"];
-const revealAll = Array.from(videoSlugs);
-const brandLogosForReveal = brands.map((b) => b.logo).filter((l): l is string => Boolean(l));
 
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
   useSmoothScroll();
-  useSfx();
   const [active, setActive] = useState("home");
   const [introDone, setIntroDone] = useState(false);
   const finishIntro = useCallback(() => setIntroDone(true), []);
@@ -2140,7 +2139,7 @@ export default function Home() {
           </div>
 
           <div className="hidden items-center gap-3 lg:flex">
-            <SoundToggle />
+            <ThemeToggle />
             <Magnetic>
               <a
                 href="#contact"
@@ -2153,7 +2152,7 @@ export default function Home() {
           </div>
 
           <div className="relative z-[60] flex items-center gap-2 lg:hidden">
-          <SoundToggle />
+          <ThemeToggle />
           <button
             className="relative grid h-11 w-11 place-items-center rounded-full border border-gold/60 text-gold"
             onClick={() => setMenuOpen((v) => !v)}
@@ -2216,14 +2215,8 @@ export default function Home() {
         onPointerDown={sparks.onPointerDown}
         className="relative overflow-hidden pt-24 lg:flex lg:min-h-[100svh] lg:items-center lg:pt-20"
       >
-        <div className="absolute inset-0 opacity-30">
-          <Image src="/images/editing-setup.png" alt="" fill priority sizes="100vw" className="object-cover object-right" />
-        </div>
+        <SectionVideo src="gold-swirl" base={0.62} />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,#050505_0%,rgba(5,5,5,0.94)_38%,rgba(5,5,5,0.45)_70%,rgba(5,5,5,0.85)_100%)]" />
-        {/* Flashlight: the cursor reveals the studio behind */}
-        <div className="hero-flashlight pointer-events-none absolute inset-0 hidden [@media(pointer:fine)]:block">
-          <Image src="/images/editing-setup.png" alt="" fill sizes="100vw" className="object-cover object-right" />
-        </div>
         {sparks.layer}
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#050505] to-transparent" />
         <motion.div
@@ -2350,7 +2343,7 @@ export default function Home() {
 
       {/* ── ABOUT ─────────────────────────────────────────────────────────── */}
       <section id="about" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <SectionReveal content={{ kind: "mosaic", slugs: revealAll }} />
+        <SectionVideo src="gold-grid" base={0.22} />
         <div className="mx-auto max-w-[1540px]">
           <Reveal>
             <SectionEyebrow>About Me</SectionEyebrow>
@@ -2389,7 +2382,7 @@ export default function Home() {
 
       {/* ── SERVICES ──────────────────────────────────────────────────────── */}
       <section id="services" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <SectionReveal content={{ kind: "mosaic", slugs: revealUGC }} />
+        <SectionVideo src="ai-touch" />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-1/2 top-40 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-gold/[0.05] blur-[150px]" />
         </Parallax>
@@ -2481,7 +2474,7 @@ export default function Home() {
 
       {/* ── WORK: PORTFOLIO + SAMPLES (combined) ──────────────────────────── */}
       <section id="portfolio" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <SectionReveal content={{ kind: "mosaic", slugs: revealStyles }} />
+        <SectionVideo src="gold-code" base={0.32} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute right-[5%] top-40 h-[480px] w-[480px] rounded-full bg-gold/[0.06] blur-[140px]" />
           <div className="pointer-events-none absolute bottom-40 left-[8%] h-[520px] w-[620px] rounded-full bg-gold/[0.05] blur-[150px]" />
@@ -2508,7 +2501,6 @@ export default function Home() {
                     return (
                       <button
                         key={item.eyebrow}
-                        data-sfx="tab"
                         onClick={() => setCurrentSlide(i)}
                         className={`group relative flex items-center gap-3 rounded-2xl px-4 py-3.5 text-left lg:gap-4 lg:px-5 transition-colors duration-700 lg:py-6 ${
                           on ? "text-white" : "text-white/40 hover:text-white/75"
@@ -2626,7 +2618,6 @@ export default function Home() {
                   return (
                     <button
                       key={style.id}
-                      data-sfx="tab"
                       onClick={() => setActiveStyle(style.id)}
                       className={`relative rounded-full px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-colors duration-500 md:px-5 ${
                         on ? "text-black" : "text-white/60 hover:text-white"
@@ -2675,7 +2666,6 @@ export default function Home() {
                             label={`${style.title} · Sample ${i + 1}`}
                             hasVideo={videoSlugs.has(`${style.id}-${i + 1}`)}
                             onOpen={(slug, label) => {
-                              sfx.whoosh();
                               setOpenVideo({ slug, label });
                             }}
                           />
@@ -2703,7 +2693,7 @@ export default function Home() {
 
       {/* ── EXPERIENCE ────────────────────────────────────────────────────── */}
       <section id="experience" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <SectionReveal content={{ kind: "logos", logos: brandLogosForReveal }} />
+        <SectionVideo src="gold-swirl" />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-[5%] top-[20%] h-[460px] w-[460px] rounded-full bg-gold/[0.08] blur-[140px]" />
         </Parallax>
@@ -2766,7 +2756,7 @@ export default function Home() {
 
       {/* ── TESTIMONIALS ──────────────────────────────────────────────────── */}
       <section id="testimonials" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <SectionReveal content={{ kind: "mosaic", slugs: revealVoices }} />
+        <SectionVideo src="gold-grid" base={0.2} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-1/2 top-1/3 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
         </Parallax>
@@ -2812,7 +2802,7 @@ export default function Home() {
 
       {/* ── CONTACT ───────────────────────────────────────────────────────── */}
       <section id="contact" className="relative px-5 py-28 md:px-8 xl:px-12">
-        <SectionReveal content={{ kind: "image", src: "/images/editing-setup.png" }} />
+        <SectionVideo src="ai-touch" base={0.24} />
         <div className="pointer-events-none absolute inset-0 opacity-10 [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)]">
           <Image src="/images/editing-setup.png" alt="" fill className="object-cover" />
         </div>

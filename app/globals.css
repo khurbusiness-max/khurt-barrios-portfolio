@@ -295,13 +295,6 @@ html.custom-cursor textarea {
   }
 }
 
-/* Hero flashlight reveal (desktop) */
-.hero-flashlight {
-  opacity: 0.85;
-  -webkit-mask-image: radial-gradient(circle 280px at var(--mx, -999px) var(--my, -999px), #000 0%, rgba(0,0,0,0.5) 45%, transparent 100%);
-  mask-image: radial-gradient(circle 280px at var(--mx, -999px) var(--my, -999px), #000 0%, rgba(0,0,0,0.5) 45%, transparent 100%);
-  filter: saturate(1.15) brightness(1.1);
-}
 
 /* Touch devices: the hero name does a gentle wave every few seconds */
 @media (hover: none) {
@@ -317,24 +310,84 @@ html.custom-cursor textarea {
   .letter-wave { animation: none !important; }
 }
 
-/* Section flashlight reveal */
+/* Content after the reveal layer must stack above it */
+.section-video ~ :not(.absolute):not(.fixed) { position: relative; }
+
+/* Section background videos */
 @property --fx { syntax: "<length-percentage>"; inherits: true; initial-value: -9999px; }
 @property --fy { syntax: "<length-percentage>"; inherits: true; initial-value: -9999px; }
-.section-reveal-layer {
-  opacity: 0.55;
-  filter: saturate(1.1) brightness(0.95);
-  -webkit-mask-image: radial-gradient(circle var(--fr, 300px) at var(--fx) var(--fy), #000 0%, rgba(0,0,0,0.55) 40%, transparent 100%);
-  mask-image: radial-gradient(circle var(--fr, 300px) at var(--fx) var(--fy), #000 0%, rgba(0,0,0,0.55) 40%, transparent 100%);
+.section-video {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 220px, #000 calc(100% - 220px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 220px, #000 calc(100% - 220px), transparent 100%);
 }
-.section-reveal-glow {
-  background: radial-gradient(circle calc(var(--fr, 300px) * 1.3) at var(--fx) var(--fy), rgba(255,196,0,0.10), transparent 70%);
+#home > .section-video {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 75%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 75%, transparent 100%);
 }
-/* Touch devices: a light slowly wanders around each section */
+.section-video-pin { --fr: 320px; }
+.section-video-media {
+  -webkit-mask-image:
+    radial-gradient(circle var(--fr) at var(--fx) var(--fy), #000 0%, rgba(0,0,0,0.6) 45%, transparent 100%),
+    linear-gradient(rgba(0,0,0,var(--base)), rgba(0,0,0,var(--base)));
+  mask-image:
+    radial-gradient(circle var(--fr) at var(--fx) var(--fy), #000 0%, rgba(0,0,0,0.6) 45%, transparent 100%),
+    linear-gradient(rgba(0,0,0,var(--base)), rgba(0,0,0,var(--base)));
+}
+.section-video-glow {
+  background: radial-gradient(circle calc(var(--fr) * 1.2) at var(--fx) var(--fy), rgba(255,196,0,0.08), transparent 70%);
+}
 @media (hover: none) {
-  .section-reveal {
-    --fr: 200px;
-  }
-  .section-reveal-layer { opacity: 0.6; }
+  .section-video-pin { --fr: 210px; }
 }
-/* Content after the reveal layer must stack above it */
-.section-reveal ~ :not(.absolute):not(.fixed) { position: relative; }
+
+/* ── LIGHT THEME (hand-tuned; utility colours come from theme-light.css) ── */
+html[data-theme="light"] {
+  color-scheme: light;
+  --black: #f6f2e9;
+  --white: #14120c;
+  --gold: #b88700;
+}
+html[data-theme="light"] body { background: #f6f2e9; color: #14120c; }
+html[data-theme="light"] .luxury-bg {
+  background:
+    radial-gradient(circle at 76% 14%, rgba(255, 196, 0, 0.22), transparent 24rem),
+    radial-gradient(circle at 12% 38%, rgba(255, 196, 0, 0.12), transparent 30rem),
+    linear-gradient(180deg, #f8f4ea 0%, #f2ecdf 45%, #f8f4ea 100%);
+}
+html[data-theme="light"] .noise::before { opacity: 0.05; }
+html[data-theme="light"] .metal-text:not([data-keep-dark] *) {
+  background: linear-gradient(180deg, #14120c 0%, #2a261b 45%, #6b6252 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+html[data-theme="light"] .gold-fill-text:not([data-keep-dark] *) {
+  background: linear-gradient(180deg, #e2a900 0%, #c18f00 50%, #7a5a00 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+html[data-theme="light"] .gold-sheen:not([data-keep-dark] *) {
+  background-image: linear-gradient(100deg, #7a5a00 0%, #c99600 30%, #f0c23a 45%, #c99600 60%, #7a5a00 100%);
+  background-size: 250% 100%;
+}
+html[data-theme="light"] .text-gold:not([data-keep-dark] *):not(.bg-black\/90 *) { color: #b88700; }
+html[data-theme="light"] .glass-card:not([data-keep-dark] *) {
+  background: linear-gradient(135deg, rgba(255,255,255,0.85), rgba(255,255,255,0.6)), rgba(255,252,244,0.8);
+  border-color: rgba(184, 135, 0, 0.45);
+}
+html[data-theme="light"] .spin-border::after {
+  background: linear-gradient(160deg, #fffdf6 0%, #fbf7ec 45%, #fff8e3 100%);
+}
+html[data-theme="light"] .bg-\[\#0b0b0b\]\/80 { background-color: rgba(255, 252, 244, 0.85); }
+html[data-theme="light"] .display-title { text-shadow: none; }
+html[data-theme="light"] ::selection { background: rgba(255, 196, 0, 0.35); color: #14120c; }
+/* background videos become warm light versions */
+html[data-theme="light"] .section-video-media { filter: invert(1) hue-rotate(180deg) saturate(1.2); opacity: 0.55; }
+html[data-theme="light"] .section-video-glow { background: radial-gradient(circle calc(var(--fr) * 1.2) at var(--fx) var(--fy), rgba(255,196,0,0.16), transparent 70%); }
+html[data-theme="light"] .portrait-shadow { filter: drop-shadow(0 18px 40px rgba(60, 40, 0, 0.25)); }
+
+/* Theme switch: circular reveal */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
