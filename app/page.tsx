@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { motion, useReducedMotion, AnimatePresence, useScroll, useSpring, useInView, useMotionValue, useTransform, animate } from "framer-motion";
+import { motion, useReducedMotion, AnimatePresence, useScroll, useSpring, useInView, useMotionValue, useMotionValueEvent, useTransform, animate } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
@@ -33,6 +33,8 @@ import {
   Zap,
 } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Lenis from "lenis";
+import "lenis/dist/lenis.css";
 
 // ─── DATA ─────────────────────────────────────────────────────────────────────
 
@@ -334,12 +336,29 @@ function Heading({
   compact?: boolean;
 }) {
   return (
-    <h2
+    <motion.h2
+      initial="hidden"
+      whileInView="show"
+      viewport={{ once: true, amount: 0.3 }}
       className={`display-title uppercase ${compact ? "text-6xl md:text-7xl xl:text-[7.5rem]" : "text-6xl md:text-8xl xl:text-9xl"} ${center ? "text-center" : ""}`}
     >
-      <span className="metal-text block">{white}</span>
-      <span className="gold-fill-text gold-sheen block">{gold}</span>
-    </h2>
+      {[
+        { text: white, cls: "metal-text" },
+        { text: gold, cls: "gold-fill-text gold-sheen" },
+      ].map((line, i) => (
+        <span key={line.text} className="block overflow-hidden pb-[0.06em]">
+          <motion.span
+            className={`${line.cls} block`}
+            variants={{
+              hidden: { y: "105%", rotate: 2 },
+              show: { y: 0, rotate: 0, transition: { duration: 1.5, ease: premiumEase, delay: 0.15 + i * 0.18 } },
+            }}
+          >
+            {line.text}
+          </motion.span>
+        </span>
+      ))}
+    </motion.h2>
   );
 }
 
@@ -399,6 +418,7 @@ function StyleCard({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [hovering, setHovering] = useState(false);
+  const tilt = useTilt(7);
 
   const startPreview = () => {
     setHovering(true);
@@ -418,7 +438,13 @@ function StyleCard({
       type="button"
       onClick={() => hasVideo && onOpen(slug, label)}
       onMouseEnter={hasVideo ? startPreview : undefined}
-      onMouseLeave={hasVideo ? stopPreview : undefined}
+      onMouseMove={tilt.onMouseMove}
+      onMouseLeave={() => {
+        tilt.onMouseLeave();
+        if (hasVideo) stopPreview();
+      }}
+      style={{ rotateX: tilt.rotateX, rotateY: tilt.rotateY, transformPerspective: 900 }}
+      data-cursor={hasVideo ? "Play" : undefined}
       whileHover={{ y: -8 }}
       transition={{ duration: 0.8, ease: premiumEase }}
       className="card-glow group relative block aspect-[9/16] w-full overflow-hidden rounded-2xl bg-[#0d0d0d] text-left"
@@ -469,9 +495,11 @@ function VideoLightbox({
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
+    window.__lenis?.stop();
     return () => {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = "";
+      window.__lenis?.start();
     };
   }, [video, onClose]);
 
@@ -483,6 +511,7 @@ function VideoLightbox({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
+          data-lenis-prevent
           className="fixed inset-0 z-[80] grid place-items-center bg-black/90 p-4 backdrop-blur-xl"
         >
           <motion.div
@@ -755,6 +784,7 @@ function ContactForm() {
         </AnimatePresence>
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <Magnetic strength={0.25}>
           <motion.button
             type="submit"
             whileHover={{ scale: 1.02 }}
@@ -767,6 +797,7 @@ function ContactForm() {
               <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </motion.button>
+          </Magnetic>
           <p className="flex items-center gap-2 text-xs text-white/45">
             <ShieldCheck className="h-4 w-4 text-gold/80" />
             No spam. Reply within 24 hours.
@@ -830,7 +861,9 @@ function ContactForm() {
 
 function SpotlightCard({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const tilt = useTilt(4);
   const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    tilt.onMouseMove(e);
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
@@ -838,13 +871,15 @@ function SpotlightCard({ children, className = "" }: { children: React.ReactNode
     el.style.setProperty("--y", `${e.clientY - r.top}px`);
   };
   return (
-    <div
+    <motion.div
       ref={ref}
       onMouseMove={onMove}
-      className={`spotlight card-glow relative overflow-hidden bg-white/[0.025] transition duration-700 hover:-translate-y-1.5 ${className}`}
+      onMouseLeave={tilt.onMouseLeave}
+      style={{ rotateX: tilt.rotateX, rotateY: tilt.rotateY, transformPerspective: 1200 }}
+      className={`spotlight card-glow relative overflow-hidden bg-white/[0.025] ${className}`}
     >
       {children}
-    </div>
+    </motion.div>
   );
 }
 
@@ -1135,10 +1170,327 @@ function MobileRibbon() {
   );
 }
 
+// ─── PREMIUM INTERACTION LAYER ─────────────────────────────────────────────────
+
+declare global {
+  interface Window {
+    __lenis?: Lenis;
+  }
+}
+
+function useSmoothScroll() {
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const lenis = new Lenis({
+      duration: 1.35,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+      anchors: { offset: -80, duration: 1.8 },
+      autoRaf: true,
+    });
+    window.__lenis = lenis;
+    return () => {
+      lenis.destroy();
+      window.__lenis = undefined;
+    };
+  }, []);
+}
+
+function Intro({ onDone }: { onDone: () => void }) {
+  const [show, setShow] = useState(true);
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem("kb-intro") === "1";
+    } catch {}
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (seen || reduced) {
+      setShow(false);
+      onDone();
+      return;
+    }
+    window.__lenis?.stop();
+    document.documentElement.style.overflow = "hidden";
+    const controls = animate(0, 100, {
+      duration: 2.2,
+      ease: [0.65, 0, 0.35, 1],
+      onUpdate: (v) => setCount(Math.round(v)),
+    });
+    const t = window.setTimeout(() => {
+      try {
+        sessionStorage.setItem("kb-intro", "1");
+      } catch {}
+      setShow(false);
+      document.documentElement.style.overflow = "";
+      window.__lenis?.start();
+      onDone();
+    }, 2700);
+    return () => {
+      controls.stop();
+      window.clearTimeout(t);
+      document.documentElement.style.overflow = "";
+    };
+  }, [onDone]);
+
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.div className="fixed inset-0 z-[100]" exit={{ pointerEvents: "none" }}>
+          {/* Two curtains split open on exit */}
+          <motion.div
+            className="absolute inset-x-0 top-0 h-1/2 bg-[#050505]"
+            exit={{ y: "-100%" }}
+            transition={{ duration: 1.3, ease: [0.76, 0, 0.24, 1] }}
+          />
+          <motion.div
+            className="absolute inset-x-0 bottom-0 h-1/2 bg-[#050505]"
+            exit={{ y: "100%" }}
+            transition={{ duration: 1.3, ease: [0.76, 0, 0.24, 1] }}
+          />
+          <motion.div
+            className="absolute inset-0 grid place-items-center"
+            exit={{ opacity: 0, scale: 1.08, filter: "blur(10px)" }}
+            transition={{ duration: 0.7, ease: premiumEase }}
+          >
+            <div className="text-center">
+              <div className="relative overflow-hidden">
+                <motion.p
+                  initial={{ y: "100%" }}
+                  animate={{ y: 0 }}
+                  transition={{ duration: 1.2, ease: premiumEase, delay: 0.15 }}
+                  className="display-title text-[7rem] leading-none text-white md:text-[10rem]"
+                >
+                  KB<span className="gold-fill-text gold-sheen">.</span>
+                </motion.p>
+              </div>
+              <motion.p
+                initial={{ opacity: 0, letterSpacing: "0.2em" }}
+                animate={{ opacity: 1, letterSpacing: "0.6em" }}
+                transition={{ duration: 1.6, ease: premiumEase, delay: 0.5 }}
+                className="mt-3 text-[11px] font-bold uppercase text-gold"
+              >
+                Khurt Barrios · Media
+              </motion.p>
+              <div className="mx-auto mt-10 h-px w-56 overflow-hidden bg-white/10">
+                <motion.div
+                  className="h-full bg-gradient-to-r from-gold/40 via-gold to-[#fff3b0] shadow-[0_0_12px_rgba(255,196,0,0.9)]"
+                  style={{ width: `${count}%` }}
+                />
+              </div>
+              <p className="mt-4 font-mono text-xs tabular-nums text-white/40">{String(count).padStart(3, "0")}</p>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function CustomCursor() {
+  const [enabled, setEnabled] = useState(false);
+  const [label, setLabel] = useState("");
+  const [hovering, setHovering] = useState(false);
+  const [pressed, setPressed] = useState(false);
+  const x = useMotionValue(-100);
+  const y = useMotionValue(-100);
+  const ringX = useSpring(x, { stiffness: 160, damping: 22, mass: 0.6 });
+  const ringY = useSpring(y, { stiffness: 160, damping: 22, mass: 0.6 });
+
+  useEffect(() => {
+    const fine = window.matchMedia("(pointer: fine)").matches;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!fine || reduced) return;
+    setEnabled(true);
+    document.documentElement.classList.add("custom-cursor");
+    const move = (e: MouseEvent) => {
+      x.set(e.clientX);
+      y.set(e.clientY);
+    };
+    const over = (e: MouseEvent) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>("[data-cursor], a, button");
+      setHovering(!!el);
+      setLabel(el?.dataset.cursor ?? "");
+    };
+    const down = () => setPressed(true);
+    const up = () => setPressed(false);
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseover", over);
+    window.addEventListener("mousedown", down);
+    window.addEventListener("mouseup", up);
+    return () => {
+      document.documentElement.classList.remove("custom-cursor");
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseover", over);
+      window.removeEventListener("mousedown", down);
+      window.removeEventListener("mouseup", up);
+    };
+  }, [x, y]);
+
+  if (!enabled) return null;
+  const size = label ? 84 : hovering ? 52 : 34;
+
+  return (
+    <>
+      <motion.div
+        style={{ x, y }}
+        className="pointer-events-none fixed left-0 top-0 z-[120] -ml-[3px] -mt-[3px] h-1.5 w-1.5 rounded-full bg-gold"
+      />
+      <motion.div
+        style={{ x: ringX, y: ringY, translateX: "-50%", translateY: "-50%" }}
+        animate={{ width: size, height: size, scale: pressed ? 0.85 : 1 }}
+        transition={{ duration: 0.5, ease: premiumEase }}
+        className={`pointer-events-none fixed left-0 top-0 z-[119] grid place-items-center rounded-full border transition-colors duration-500 ${
+          label ? "border-gold bg-gold text-black" : hovering ? "border-gold/80 bg-gold/10" : "border-white/40"
+        }`}
+      >
+        <AnimatePresence>
+          {label && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.6 }}
+              transition={{ duration: 0.35 }}
+              className="text-[10px] font-black uppercase tracking-[0.18em]"
+            >
+              {label}
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </motion.div>
+    </>
+  );
+}
+
+function Magnetic({ children, strength = 0.35 }: { children: React.ReactNode; strength?: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const x = useSpring(0, { stiffness: 120, damping: 14, mass: 0.4 });
+  const y = useSpring(0, { stiffness: 120, damping: 14, mass: 0.4 });
+  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    x.set((e.clientX - (r.left + r.width / 2)) * strength);
+    y.set((e.clientY - (r.top + r.height / 2)) * strength);
+  };
+  const reset = () => {
+    x.set(0);
+    y.set(0);
+  };
+  return (
+    <motion.div ref={ref} onMouseMove={onMove} onMouseLeave={reset} style={{ x, y }} className="inline-flex">
+      {children}
+    </motion.div>
+  );
+}
+
+function useTilt(max = 8) {
+  const rx = useSpring(0, { stiffness: 90, damping: 16 });
+  const ry = useSpring(0, { stiffness: 90, damping: 16 });
+  const onMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width - 0.5;
+    const py = (e.clientY - r.top) / r.height - 0.5;
+    ry.set(px * max * 2);
+    rx.set(-py * max * 2);
+  };
+  const onMouseLeave = () => {
+    rx.set(0);
+    ry.set(0);
+  };
+  return { rotateX: rx, rotateY: ry, onMouseMove, onMouseLeave };
+}
+
+// Moves its children at a different speed than the scroll for a layered, 3D feel
+function Parallax({
+  children,
+  speed = 0.2,
+  className = "",
+}: {
+  children?: React.ReactNode;
+  speed?: number;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  const y = useTransform(scrollYProgress, [0, 1], [speed * 160, speed * -160]);
+  return (
+    <motion.div ref={ref} style={{ y }} className={className}>
+      {children}
+    </motion.div>
+  );
+}
+
+function SmartHeader({ children }: { children: React.ReactNode }) {
+  const { scrollY } = useScroll();
+  const [hidden, setHidden] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useMotionValueEvent(scrollY, "change", (v) => {
+    const prev = scrollY.getPrevious() ?? 0;
+    setScrolled(v > 40);
+    setHidden(v > 400 && v > prev + 2);
+    if (v < prev - 2) setHidden(false);
+  });
+  return (
+    <motion.header
+      animate={{ y: hidden ? "-110%" : "0%" }}
+      transition={{ duration: 0.8, ease: premiumEase }}
+      className={`fixed inset-x-0 top-0 z-50 transition-[background-color,backdrop-filter,box-shadow] duration-700 ${
+        scrolled ? "bg-[#050505]/75 shadow-[0_10px_40px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl" : "bg-transparent"
+      }`}
+    >
+      {children}
+    </motion.header>
+  );
+}
+
+function ClosingCTA() {
+  const ref = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  const x1 = useTransform(scrollYProgress, [0, 1], ["8%", "-28%"]);
+  const x2 = useTransform(scrollYProgress, [0, 1], ["-30%", "6%"]);
+  const scale = useTransform(scrollYProgress, [0.15, 0.5], [0.7, 1]);
+  const glow = useTransform(scrollYProgress, [0.2, 0.5, 0.8], [0, 1, 0]);
+  return (
+    <section ref={ref} className="relative overflow-hidden py-32 md:py-44">
+      <motion.div
+        style={{ opacity: glow }}
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[520px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold/15 blur-[160px]"
+      />
+      <motion.p style={{ x: x1 }} className="display-title whitespace-nowrap text-[18vw] uppercase leading-[0.85] text-white">
+        Let&apos;s Work <span className="gold-fill-text gold-sheen">Together</span>
+      </motion.p>
+      <motion.p
+        style={{ x: x2 }}
+        className="display-title whitespace-nowrap text-[18vw] uppercase leading-[0.85] text-transparent [-webkit-text-stroke:1px_rgba(255,196,0,0.45)]"
+      >
+        Create · Edit · Convert · Create
+      </motion.p>
+      <motion.div style={{ scale }} className="absolute inset-0 grid place-items-center">
+        <Magnetic strength={0.4}>
+          <a
+            href="#contact"
+            data-cursor="Let's go"
+            className="btn-shine group grid h-40 w-40 place-items-center rounded-full bg-gold text-center text-black shadow-[0_0_80px_rgba(255,196,0,0.45)] md:h-52 md:w-52"
+          >
+            <span>
+              <ArrowUpRight className="mx-auto mb-2 h-8 w-8 transition duration-700 group-hover:rotate-45" />
+              <span className="block text-xs font-black uppercase tracking-[0.2em] md:text-sm">Start a project</span>
+            </span>
+          </a>
+        </Magnetic>
+      </motion.div>
+    </section>
+  );
+}
+
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
+  useSmoothScroll();
   const [active, setActive] = useState("home");
+  const [introDone, setIntroDone] = useState(false);
+  const finishIntro = useCallback(() => setIntroDone(true), []);
   const [menuOpen, setMenuOpen] = useState(false);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [activeStyle, setActiveStyle] = useState(aiStyles[0].id);
@@ -1178,33 +1530,44 @@ export default function Home() {
   };
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) setActive(entry.target.id);
-        });
-      },
-      { rootMargin: "-35% 0px -55% 0px", threshold: 0.01 }
-    );
-    sectionIds.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
-    return () => observer.disconnect();
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const line = window.innerHeight * 0.4;
+      let current = sectionIds[0];
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= line) current = id;
+      }
+      setActive(current);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [sectionIds]);
 
   const slide = portfolioSlides[currentSlide];
 
   return (
     <main className="noise luxury-bg min-h-screen overflow-hidden">
+      <Intro onDone={finishIntro} />
+      <CustomCursor />
       <SideRibbon active={active} />
       <MobileRibbon />
       <VideoLightbox video={openVideo} onClose={closeVideo} />
 
       {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-[#050505]/88 backdrop-blur-xl">
+      <SmartHeader>
         <nav className="mx-auto flex h-20 max-w-[1540px] items-center justify-between px-5 md:px-8 xl:px-12">
-          <a href="#home" className="flex flex-col items-start leading-none text-white">
+          <a href="#home" className="relative z-[60] flex flex-col items-start leading-none text-white">
             <span className="display-title text-5xl md:text-6xl">
               KB<span className="text-gold">.</span>
             </span>
@@ -1213,35 +1576,44 @@ export default function Home() {
             </span>
           </a>
 
-          <div className="hidden items-center gap-7 lg:flex xl:gap-9">
-            {navItems.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className={`relative text-sm font-bold uppercase transition hover:text-gold ${
-                  active === item.href.slice(1) ? "text-gold" : "text-white"
-                }`}
-              >
-                {item.label}
-                <span
-                  className={`absolute -bottom-3 left-1/2 h-0.5 -translate-x-1/2 bg-gold transition-all ${
-                    active === item.href.slice(1) ? "w-8" : "w-0"
+          <div className="hidden items-center gap-1 rounded-full border border-white/[0.06] bg-white/[0.02] p-1.5 backdrop-blur-md lg:flex">
+            {navItems.map((item) => {
+              const isActive = active === item.href.slice(1);
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className={`relative rounded-full px-3.5 py-2 text-[12px] font-bold uppercase tracking-wide transition-colors duration-500 xl:px-4 ${
+                    isActive ? "text-black" : "text-white/75 hover:text-white"
                   }`}
-                />
-              </a>
-            ))}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="nav-pill"
+                      transition={{ type: "spring", stiffness: 120, damping: 20 }}
+                      className="absolute inset-0 rounded-full bg-gold shadow-[0_0_24px_rgba(255,196,0,0.45)]"
+                    />
+                  )}
+                  <span className="relative">{item.label}</span>
+                </a>
+              );
+            })}
           </div>
 
-          <a
-            href="#contact"
-            className="btn-shine hidden items-center gap-2 rounded-full border border-gold px-7 py-3 text-sm font-black uppercase text-gold shadow-gold-soft transition hover:bg-gold hover:text-black lg:inline-flex"
-          >
-            Work With Me
-            <Send className="h-4 w-4" />
-          </a>
+          <div className="hidden lg:block">
+            <Magnetic>
+              <a
+                href="#contact"
+                className="btn-shine inline-flex items-center gap-2 rounded-full border border-gold px-7 py-3 text-sm font-black uppercase text-gold shadow-gold-soft transition duration-500 hover:bg-gold hover:text-black"
+              >
+                Work With Me
+                <Send className="h-4 w-4" />
+              </a>
+            </Magnetic>
+          </div>
 
           <button
-            className="grid h-11 w-11 place-items-center rounded-full border border-gold/60 text-gold lg:hidden"
+            className="relative z-[60] grid h-11 w-11 place-items-center rounded-full border border-gold/60 text-gold lg:hidden"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Toggle menu"
           >
@@ -1249,21 +1621,50 @@ export default function Home() {
           </button>
         </nav>
 
-        {menuOpen && (
-          <div className="border-t border-gold/20 bg-black px-5 py-5 lg:hidden">
-            {navItems.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
+        <AnimatePresence>
+          {menuOpen && (
+            <motion.div
+              initial={{ clipPath: "circle(0% at 92% 40px)" }}
+              animate={{ clipPath: "circle(150% at 92% 40px)" }}
+              exit={{ clipPath: "circle(0% at 92% 40px)" }}
+              transition={{ duration: 0.9, ease: [0.76, 0, 0.24, 1] }}
+              data-lenis-prevent
+              className="fixed inset-0 z-50 flex flex-col justify-center bg-[#050505] px-8 lg:hidden"
+            >
+              <div className="pointer-events-none absolute right-0 top-1/4 h-72 w-72 rounded-full bg-gold/15 blur-[100px]" />
+              {navItems.map((item, i) => (
+                <div key={item.href} className="overflow-hidden">
+                  <motion.a
+                    href={item.href}
+                    onClick={() => setMenuOpen(false)}
+                    initial={{ y: "100%" }}
+                    animate={{ y: 0 }}
+                    exit={{ y: "100%" }}
+                    transition={{ duration: 0.8, ease: premiumEase, delay: 0.25 + i * 0.06 }}
+                    className={`display-title flex items-baseline gap-4 py-1 text-5xl uppercase ${
+                      active === item.href.slice(1) ? "text-gold" : "text-white"
+                    }`}
+                  >
+                    <span className="font-sans text-xs font-bold text-white/30">{String(i + 1).padStart(2, "0")}</span>
+                    {item.label}
+                  </motion.a>
+                </div>
+              ))}
+              <motion.a
+                href="#contact"
                 onClick={() => setMenuOpen(false)}
-                className="block border-b border-white/10 py-3 text-sm font-bold uppercase text-white transition hover:text-gold"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.8, delay: 0.8 }}
+                className="mt-10 inline-flex w-fit items-center gap-2 rounded-full bg-gold px-7 py-3.5 text-sm font-black uppercase text-black"
               >
-                {item.label}
-              </a>
-            ))}
-          </div>
-        )}
-      </header>
+                Work With Me <Send className="h-4 w-4" />
+              </motion.a>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </SmartHeader>
 
       {/* ── HERO ──────────────────────────────────────────────────────────── */}
       <section id="home" onMouseMove={handleHeroMouse} className="relative overflow-hidden pb-16 pt-24">
@@ -1277,7 +1678,7 @@ export default function Home() {
           transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
         />
 
-        <div className="relative z-10 mx-auto grid max-w-[1540px] items-start px-5 pt-8 md:px-8 xl:px-12">
+        <div key={introDone ? "hero-live" : "hero-wait"} className="relative z-10 mx-auto grid max-w-[1540px] items-start px-5 pt-8 md:px-8 xl:px-12">
           <div className="grid items-center gap-8 lg:grid-cols-[0.96fr_1.18fr_0.86fr]">
 
             {/* Left — copy */}
@@ -1314,6 +1715,7 @@ export default function Home() {
                 I create high-retention AI UGC ads, cinematic content, and conversion-focused websites designed to capture attention and drive real results.
               </p>
               <div className="mt-8 flex flex-col gap-4 sm:flex-row">
+                <Magnetic>
                 <a
                   href="#portfolio"
                   className="btn-shine inline-flex items-center justify-center gap-3 rounded-[8px] bg-gold px-8 py-4 text-sm font-black uppercase text-black shadow-gold transition hover:-translate-y-1 hover:shadow-[0_0_50px_rgba(255,196,0,0.45)]"
@@ -1321,6 +1723,8 @@ export default function Home() {
                   <Play className="h-5 w-5 fill-current" />
                   View Portfolio
                 </a>
+                </Magnetic>
+                <Magnetic>
                 <a
                   href="#contact"
                   className="inline-flex items-center justify-center gap-3 rounded-[8px] border border-gold px-8 py-4 text-sm font-black uppercase text-white transition hover:-translate-y-1 hover:bg-gold hover:text-black"
@@ -1328,6 +1732,7 @@ export default function Home() {
                   <Users className="h-5 w-5" />
                   Work With Me
                 </a>
+                </Magnetic>
               </div>
               <div className="mt-7 flex flex-wrap gap-2">
                 {["300+ Projects", "50+ Clients", "100M+ Views", "4+ Years"].map((chip) => (
@@ -1477,7 +1882,9 @@ export default function Home() {
 
       {/* ── SERVICES ──────────────────────────────────────────────────────── */}
       <section id="services" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <div className="pointer-events-none absolute left-1/2 top-40 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-gold/[0.05] blur-[150px]" />
+        <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
+          <div className="pointer-events-none absolute left-1/2 top-40 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-gold/[0.05] blur-[150px]" />
+        </Parallax>
         <div className="relative mx-auto max-w-[1400px]">
           <Reveal className="mx-auto max-w-4xl text-center">
             <div className="flex justify-center">
@@ -1551,6 +1958,7 @@ export default function Home() {
                         {featured && (
                           <a
                             href="#samples"
+                            data-cursor="Watch"
                             className="btn-shine mt-7 inline-flex items-center gap-2 rounded-full bg-gold px-6 py-3 text-xs font-black uppercase tracking-wider text-black"
                           >
                             <Play className="h-3.5 w-3.5 fill-current" />
@@ -1569,7 +1977,9 @@ export default function Home() {
 
       {/* ── PORTFOLIO SLIDER ──────────────────────────────────────────────── */}
       <section id="portfolio" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <div className="pointer-events-none absolute right-[5%] top-1/2 h-[480px] w-[480px] -translate-y-1/2 rounded-full bg-gold/[0.06] blur-[140px]" />
+        <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
+          <div className="pointer-events-none absolute right-[5%] top-1/2 h-[480px] w-[480px] -translate-y-1/2 rounded-full bg-gold/[0.06] blur-[140px]" />
+        </Parallax>
         <div className="relative mx-auto max-w-[1540px]">
 
           <AnimatePresence mode="wait" initial={false}>
@@ -1669,7 +2079,9 @@ export default function Home() {
 
       {/* ── AI CONTENT STYLES ─────────────────────────────────────────────── */}
       <section id="samples" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <div className="pointer-events-none absolute left-1/2 top-24 h-[520px] w-[720px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
+        <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
+          <div className="pointer-events-none absolute left-1/2 top-24 h-[520px] w-[720px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
+        </Parallax>
         <div className="relative mx-auto max-w-[1540px]">
           <Reveal className="mx-auto max-w-4xl text-center">
             <div className="flex justify-center">
@@ -1746,7 +2158,9 @@ export default function Home() {
 
       {/* ── EXPERIENCE ────────────────────────────────────────────────────── */}
       <section id="experience" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <div className="pointer-events-none absolute left-[5%] top-[20%] h-[460px] w-[460px] rounded-full bg-gold/[0.08] blur-[140px]" />
+        <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
+          <div className="pointer-events-none absolute left-[5%] top-[20%] h-[460px] w-[460px] rounded-full bg-gold/[0.08] blur-[140px]" />
+        </Parallax>
         <div className="relative mx-auto max-w-[1540px]">
           <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
             <Reveal>
@@ -1806,7 +2220,9 @@ export default function Home() {
 
       {/* ── TESTIMONIALS ──────────────────────────────────────────────────── */}
       <section id="testimonials" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <div className="pointer-events-none absolute left-1/2 top-1/3 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
+        <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
+          <div className="pointer-events-none absolute left-1/2 top-1/3 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
+        </Parallax>
         <div className="relative mx-auto max-w-[1400px]">
           <Reveal className="mx-auto max-w-4xl text-center">
             <div className="flex justify-center">
@@ -1837,6 +2253,8 @@ export default function Home() {
           <TestimonialRow items={testimonials.slice(5)} reverse />
         </div>
       </section>
+
+      <ClosingCTA />
 
       {/* ── CONTACT ───────────────────────────────────────────────────────── */}
       <section id="contact" className="relative px-5 py-28 md:px-8 xl:px-12">
@@ -1915,23 +2333,57 @@ export default function Home() {
       </section>
 
       {/* ── FOOTER ────────────────────────────────────────────────────────── */}
-      <footer className="px-5 pb-10 pt-4 md:px-8 xl:px-12">
-        <div className="mx-auto flex max-w-[1540px] flex-col items-center justify-between gap-4 text-sm text-white/40 md:flex-row">
-          <a href="#home" className="display-title text-3xl text-white">
-            KB<span className="text-gold">.</span>
-          </a>
-          <p>© {new Date().getFullYear()} Khurt Barrios. All rights reserved.</p>
-          <div className="flex gap-6">
-            <a href="https://www.instagram.com/khurisk_/" target="_blank" rel="noopener noreferrer" className="transition hover:text-gold">
-              Instagram
-            </a>
-            <a href="mailto:khurbusiness@gmail.com" className="transition hover:text-gold">
-              Email
-            </a>
-            <a href="https://wa.me/639690135745" target="_blank" rel="noopener noreferrer" className="transition hover:text-gold">
-              WhatsApp
-            </a>
+      <footer className="relative overflow-hidden px-5 pb-8 pt-20 md:px-8 xl:px-12">
+        <div className="mx-auto max-w-[1540px]">
+          <div className="grid gap-10 md:grid-cols-[1.4fr_1fr_1fr]">
+            <div>
+              <p className="display-title text-4xl uppercase">
+                <span className="metal-text">Ready to </span>
+                <span className="gold-fill-text gold-sheen">scale?</span>
+              </p>
+              <p className="mt-3 max-w-sm text-sm leading-7 text-white/50">
+                AI UGC ads, high-retention edits and conversion-focused websites — built to make brands impossible to scroll past.
+              </p>
+            </div>
+            <div>
+              <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.25em] text-gold">Navigate</p>
+              <div className="grid grid-cols-2 gap-2 text-sm text-white/60">
+                {navItems.map((item) => (
+                  <a key={item.href} href={item.href} className="transition duration-500 hover:translate-x-1 hover:text-gold">
+                    {item.label}
+                  </a>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.25em] text-gold">Connect</p>
+              <div className="grid gap-2 text-sm text-white/60">
+                <a href="https://www.instagram.com/khurisk_/" target="_blank" rel="noopener noreferrer" className="transition duration-500 hover:text-gold">Instagram</a>
+                <a href="mailto:khurbusiness@gmail.com" className="transition duration-500 hover:text-gold">khurbusiness@gmail.com</a>
+                <a href="https://wa.me/639690135745" target="_blank" rel="noopener noreferrer" className="transition duration-500 hover:text-gold">WhatsApp</a>
+              </div>
+            </div>
           </div>
+        </div>
+
+        <Parallax speed={0.25}>
+          <p className="display-title pointer-events-none mt-16 select-none text-center text-[34vw] leading-[0.75] text-transparent [-webkit-text-stroke:1px_rgba(255,255,255,0.07)] md:mt-20">
+            KB<span className="[-webkit-text-stroke:1px_rgba(255,196,0,0.35)]">.</span>
+          </p>
+        </Parallax>
+
+        <div className="relative mx-auto mt-6 flex max-w-[1540px] flex-col items-center justify-between gap-4 text-xs text-white/35 md:flex-row">
+          <p>© {new Date().getFullYear()} Khurt Barrios · KB Media. All rights reserved.</p>
+          <Magnetic>
+            <a
+              href="#home"
+              data-cursor="Top"
+              className="grid h-12 w-12 place-items-center rounded-full border border-gold/40 text-gold transition duration-500 hover:bg-gold hover:text-black"
+              aria-label="Back to top"
+            >
+              <ArrowUpRight className="h-5 w-5 -rotate-45" />
+            </a>
+          </Magnetic>
         </div>
       </footer>
 

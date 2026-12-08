@@ -14,7 +14,6 @@
 }
 
 html {
-  scroll-behavior: smooth;
   background: var(--black);
 }
 
@@ -264,4 +263,14 @@ select:focus option:checked {
 }
 @media (prefers-reduced-motion: reduce) {
   .marquee-track-slow, .marquee-track-reverse { animation: none; }
+}
+
+/* Custom cursor (desktop pointer only) */
+html.custom-cursor,
+html.custom-cursor * {
+  cursor: none !important;
+}
+html.custom-cursor input,
+html.custom-cursor textarea {
+  cursor: text !important;
 }
