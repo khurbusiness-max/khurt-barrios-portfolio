@@ -383,7 +383,7 @@ html[data-theme="light"] ::selection { background: rgba(255, 196, 0, 0.35); colo
 /* background videos become warm light versions */
 html[data-theme="light"] .section-video-media { filter: invert(1) hue-rotate(180deg) saturate(1.2); opacity: 0.55; }
 html[data-theme="light"] .section-video-glow { background: radial-gradient(circle calc(var(--fr) * 1.2) at var(--fx) var(--fy), rgba(255,196,0,0.16), transparent 70%); }
-html[data-theme="light"] .portrait-shadow { filter: drop-shadow(0 18px 40px rgba(60, 40, 0, 0.25)); }
+html[data-theme="light"] .portrait-shadow { filter: drop-shadow(0 26px 24px rgba(60, 40, 0, 0.14)); }
 
 /* Theme switch: circular reveal */
 ::view-transition-old(root),
