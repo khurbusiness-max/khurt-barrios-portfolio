@@ -21,6 +21,7 @@ import {
   MessageCircle,
   MonitorSmartphone,
   PenTool,
+  Quote,
   Play,
   Send,
   Sparkles,
@@ -52,36 +53,42 @@ const services = [
     icon: Sparkles,
     copy: "AI-powered UGC ads for TikTok, Reels & paid social — hooks, captions, and pacing engineered to convert viewers into buyers.",
     badge: "Most Popular",
+    tags: ["TikTok & Reels", "Meta Ads", "Hook testing", "AI avatars"],
   },
   {
     title: "High-Retention Editing",
     icon: Clapperboard,
     copy: "Hook-first edits with sharp pacing, clean captions, and story-driven structure that keeps viewers watching until the end.",
     badge: null,
+    tags: ["Shorts", "Captions", "Pacing"],
   },
   {
     title: "Real Estate Cinematics",
     icon: Building2,
     copy: "Cinematic property walkthroughs, luxury listing edits, and high-converting real estate social content for premium brands.",
     badge: null,
+    tags: ["Walkthroughs", "Listings", "Reels"],
   },
   {
     title: "Web Development",
     icon: Globe,
     copy: "Clean, fast, conversion-focused websites and landing pages built with Next.js, React, and modern stacks.",
     badge: null,
+    tags: ["Next.js", "Landing pages", "SEO"],
   },
   {
     title: "Graphic Design & Creatives",
     icon: PenTool,
     copy: "Thumbnails, posters, ad creatives, carousels, and brand visuals that stop the scroll and sell your product.",
     badge: null,
+    tags: ["Thumbnails", "Ad creatives", "Carousels"],
   },
   {
     title: "App Development",
     icon: MonitorSmartphone,
     copy: "Custom mobile and web app builds — from MVPs to full-featured products with clean UI and solid code.",
     badge: null,
+    tags: ["MVPs", "Mobile UI", "Web apps"],
   },
 ];
 
@@ -319,17 +326,19 @@ function Heading({
   white,
   gold,
   center = false,
+  compact = false,
 }: {
   white: string;
   gold: string;
   center?: boolean;
+  compact?: boolean;
 }) {
   return (
     <h2
-      className={`display-title text-6xl uppercase md:text-8xl xl:text-9xl ${center ? "text-center" : ""}`}
+      className={`display-title uppercase ${compact ? "text-6xl md:text-7xl xl:text-[7.5rem]" : "text-6xl md:text-8xl xl:text-9xl"} ${center ? "text-center" : ""}`}
     >
       <span className="metal-text block">{white}</span>
-      <span className="gold-fill-text block">{gold}</span>
+      <span className="gold-fill-text gold-sheen block">{gold}</span>
     </h2>
   );
 }
@@ -375,7 +384,7 @@ function CountUp({ value }: { value: string }) {
 function Marquee({ items }: { items: string[] }) {
   const row = [...items, ...items];
   return (
-    <div className="relative overflow-hidden border-y border-gold/15 bg-black/40 py-5 [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]">
+    <div className="relative overflow-hidden py-6 [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]">
       <div className="marquee-track flex w-max items-center gap-10">
         {row.map((item, i) => (
           <span key={i} className="flex items-center gap-10 whitespace-nowrap">
@@ -452,8 +461,8 @@ function StyleCard({
         <Play className="h-5 w-5 translate-x-0.5 fill-white text-white group-hover:fill-black group-hover:text-black" />
       </span>
       <span className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-1 text-[8px] font-black uppercase tracking-[0.12em] sm:text-[10px] sm:tracking-[0.2em]">
-        <span className="truncate text-gold">Khurt Barrios</span>
-        <span className="shrink-0 rounded-full border border-white/25 px-2 py-0.5 text-white/70">Sample</span>
+        <span className="truncate text-gold/50">Khurt Barrios</span>
+        <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-white/40">Sample</span>
       </span>
     </motion.button>
   );
@@ -830,6 +839,178 @@ function ContactForm() {
   );
 }
 
+function SpotlightCard({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty("--x", `${e.clientX - r.left}px`);
+    el.style.setProperty("--y", `${e.clientY - r.top}px`);
+  };
+  return (
+    <div
+      ref={ref}
+      onMouseMove={onMove}
+      className={`spotlight card-glow relative overflow-hidden bg-white/[0.025] transition duration-700 hover:-translate-y-1.5 ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function TestimonialCard({ t }: { t: (typeof testimonials)[number] }) {
+  return (
+    <div className="card-glow flex w-[340px] shrink-0 flex-col rounded-2xl bg-white/[0.03] p-6 transition duration-700 hover:bg-white/[0.05] md:w-[380px]">
+      <div className="flex text-gold">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Star key={i} className="h-3.5 w-3.5 fill-current" />
+        ))}
+      </div>
+      <p className="mt-4 flex-1 text-sm leading-7 text-white/75">&ldquo;{t.quote}&rdquo;</p>
+      <div className="mt-5 flex items-center gap-3">
+        <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-white p-1.5">
+          <Image src={t.logo} alt={`${t.client} logo`} width={40} height={40} className="h-full w-full object-contain" />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold text-white">{t.client}</p>
+          <p className="text-xs text-gold/80">{t.role}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TestimonialRow({ items, reverse = false }: { items: typeof testimonials; reverse?: boolean }) {
+  const row = [...items, ...items];
+  return (
+    <div className="group overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_10%,black_90%,transparent)]">
+      <div className={`flex w-max gap-5 ${reverse ? "marquee-track-reverse" : "marquee-track-slow"} group-hover:[animation-play-state:paused]`}>
+        {row.map((t, i) => (
+          <TestimonialCard key={`${t.client}-${i}`} t={t} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FeaturedTestimonial() {
+  const featured = testimonials.slice(0, 5);
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (paused) return;
+    const id = window.setInterval(() => setIndex((i) => (i + 1) % featured.length), 7000);
+    return () => window.clearInterval(id);
+  }, [paused, featured.length]);
+  const t = featured[index];
+
+  return (
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      className="spin-border relative mx-auto max-w-4xl overflow-hidden rounded-3xl px-6 py-10 text-center md:px-14 md:py-14"
+    >
+      <Quote className="pointer-events-none absolute left-6 top-6 h-16 w-16 fill-gold/10 text-gold/20 md:left-10 md:top-8 md:h-20 md:w-20" />
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={index}
+          initial={{ opacity: 0, y: 20, filter: "blur(8px)" }}
+          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          exit={{ opacity: 0, y: -20, filter: "blur(8px)" }}
+          transition={{ duration: 1, ease: premiumEase }}
+          className="relative"
+        >
+          <p className="text-xl font-medium leading-9 text-white md:text-2xl md:leading-[2.6rem]">
+            &ldquo;{t.quote}&rdquo;
+          </p>
+          <div className="mt-8 flex items-center justify-center gap-4">
+            <div className="grid h-14 w-14 place-items-center overflow-hidden rounded-full bg-white p-2 shadow-gold-soft">
+              <Image src={t.logo} alt={`${t.client} logo`} width={56} height={56} className="h-full w-full object-contain" />
+            </div>
+            <div className="text-left">
+              <p className="font-black text-gold">{t.client}</p>
+              <p className="text-sm text-white/50">{t.role}</p>
+            </div>
+          </div>
+        </motion.div>
+      </AnimatePresence>
+      <div className="relative mt-8 flex justify-center gap-2">
+        {featured.map((f, i) => (
+          <button
+            key={f.client}
+            onClick={() => setIndex(i)}
+            aria-label={`Show testimonial from ${f.client}`}
+            className="relative h-1.5 overflow-hidden rounded-full bg-white/15 transition-all duration-700"
+            style={{ width: i === index ? 40 : 12 }}
+          >
+            {i === index && (
+              <motion.span
+                key={`${index}-${paused}`}
+                className="absolute inset-y-0 left-0 rounded-full bg-gold"
+                initial={{ width: paused ? "100%" : "0%" }}
+                animate={{ width: "100%" }}
+                transition={{ duration: paused ? 0 : 7, ease: "linear" }}
+              />
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ScrollWord({
+  word,
+  gold,
+  progress,
+  range,
+}: {
+  word: string;
+  gold: boolean;
+  progress: ReturnType<typeof useScroll>["scrollYProgress"];
+  range: [number, number];
+}) {
+  const opacity = useTransform(progress, range, [0.15, 1]);
+  return (
+    <motion.span style={{ opacity }} className={`mr-[0.28em] inline-block ${gold ? "font-semibold text-gold" : "text-white"}`}>
+      {word}
+    </motion.span>
+  );
+}
+
+// Words light up from dim to white (or gold for *marked* phrases) as you scroll
+function ScrollRevealText({ paragraphs }: { paragraphs: string[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.45"] });
+  const parsed = paragraphs.map((p) => {
+    let inGold = false;
+    return p.split(" ").map((raw) => {
+      const startsGold = raw.startsWith("*");
+      if (startsGold) inGold = true;
+      const gold = inGold;
+      if (raw.endsWith("*") || raw.endsWith("*,") || raw.endsWith("*.")) inGold = false;
+      return { word: raw.replace(/\*/g, ""), gold };
+    });
+  });
+  const total = parsed.reduce((n, p) => n + p.length, 0);
+  let i = 0;
+  return (
+    <div ref={ref} className="space-y-6 text-lg leading-9 md:text-xl md:leading-10">
+      {parsed.map((words, pi) => (
+        <p key={pi}>
+          {words.map((w) => {
+            const start = i / total;
+            const end = start + 1 / total;
+            i += 1;
+            return <ScrollWord key={i} word={w.word} gold={w.gold} progress={scrollYProgress} range={[start, end]} />;
+          })}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
@@ -1138,22 +1319,15 @@ export default function Home() {
             <SectionEyebrow>About Me</SectionEyebrow>
             <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
               <div>
-                <Heading white="The Creator" gold="Behind The Edits" />
+                <Heading white="The Creator" gold="Behind The Edits" compact />
               </div>
-              <div className="space-y-5 text-lg leading-8 text-white/75">
-                <p>
-                  I&apos;m Khurt Barrios, a freelance video editor, AI content creator, graphic designer, and web/app developer with 4+ years of experience specializing in high-retention short-form content.
-                </p>
-                <p>
-                  I focus on creating clean, engaging, and high-converting AI UGC ads for TikTok, Reels, and Shorts — using strong storytelling, smooth pacing, and intentional editing styles that drive real results.
-                </p>
-                <p>
-                  Beyond content, I also build fast, conversion-focused websites and mobile apps — combining creative and technical skills to deliver complete digital solutions for brands and businesses.
-                </p>
-                <p className="text-xl font-semibold text-gold">
-                  My goal: deliver polished, high-quality work that keeps attention, builds brands, and drives real results.
-                </p>
-              </div>
+              <ScrollRevealText
+                paragraphs={[
+                  "I'm Khurt Barrios, a freelance *video editor, AI content creator,* graphic designer, and *web/app developer* with 4+ years of experience specializing in *high-retention short-form content.*",
+                  "I focus on creating clean, engaging, and *high-converting AI UGC ads* for TikTok, Reels, and Shorts — using strong storytelling, smooth pacing, and intentional editing styles that *drive real results.*",
+                  "Beyond content, I also build fast, *conversion-focused websites and mobile apps* — combining creative and technical skills to deliver complete digital solutions for brands and businesses.",
+                ]}
+              />
             </div>
           </Reveal>
 
@@ -1177,34 +1351,90 @@ export default function Home() {
       </section>
 
       {/* ── SERVICES ──────────────────────────────────────────────────────── */}
-      <section id="services" className="px-5 py-24 md:px-8 xl:px-12">
-        <div className="mx-auto max-w-[1540px]">
+      <section id="services" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <div className="pointer-events-none absolute left-1/2 top-40 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-gold/[0.05] blur-[150px]" />
+        <div className="relative mx-auto max-w-[1400px]">
           <Reveal className="mx-auto max-w-4xl text-center">
-            <SectionEyebrow>What I Do</SectionEyebrow>
+            <div className="flex justify-center">
+              <SectionEyebrow>What I Do</SectionEyebrow>
+            </div>
             <Heading white="Content Built" gold="For Results" center />
             <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-white/60">
               From AI UGC ads to full web development — I create content and digital products that capture attention and convert.
             </p>
           </Reveal>
 
-          <div className="mt-14 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-16 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
             {services.map((service, index) => {
               const Icon = service.icon;
+              const featured = index === 0;
               return (
-                <Reveal key={service.title} delay={index * 0.05}>
-                  <motion.div
-                    whileHover={{ y: -7 }}
-                    className="card-glow group relative h-full rounded-[8px] glass-card p-8 transition hover:shadow-gold"
-                  >
-                    {service.badge && (
-                      <span className="absolute right-5 top-5 rounded-full bg-gold px-3 py-1 text-[10px] font-black uppercase tracking-wider text-black">
-                        {service.badge}
-                      </span>
+                <Reveal
+                  key={service.title}
+                  delay={index * 0.12}
+                  className={`min-w-0 ${featured ? "md:col-span-2 lg:row-span-2" : ""}`}
+                >
+                  <SpotlightCard className={`group h-full rounded-3xl ${featured ? "min-h-[460px]" : "min-h-[260px]"}`}>
+                    {featured && (
+                      <>
+                        <video
+                          src="/videos/ai-ugc-2.mp4"
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          className="absolute inset-0 h-full w-full rounded-3xl object-cover opacity-35 transition duration-[1500ms] group-hover:opacity-50"
+                        />
+                        <div className="absolute inset-0 rounded-3xl bg-gradient-to-tr from-[#070707] via-[#070707]/85 to-[#070707]/30" />
+                      </>
                     )}
-                    <Icon className="mb-7 h-12 w-12 text-gold transition-transform duration-300 group-hover:scale-110" />
-                    <h3 className="text-2xl font-black uppercase">{service.title}</h3>
-                    <p className="mt-4 leading-7 text-white/60">{service.copy}</p>
-                  </motion.div>
+                    <div className={`relative flex h-full flex-col p-7 md:p-8 ${featured ? "justify-end md:p-10" : ""}`}>
+                      <div className="flex items-start justify-between">
+                        <span className={`grid place-items-center rounded-2xl border border-gold/25 bg-gold/10 text-gold shadow-[0_0_30px_rgba(255,196,0,0.12)] transition duration-700 group-hover:bg-gold group-hover:text-black ${featured ? "h-16 w-16" : "h-14 w-14"}`}>
+                          <Icon className={featured ? "h-8 w-8" : "h-6 w-6"} />
+                        </span>
+                        <span className="display-title text-4xl text-white/10 transition duration-700 group-hover:text-gold/30">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                      </div>
+                      <div className={featured ? "mt-auto pt-24" : "mt-8"}>
+                        {service.badge && (
+                          <span className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-gold px-3 py-1 text-[10px] font-black uppercase tracking-wider text-black">
+                            <Star className="h-3 w-3 fill-current" />
+                            {service.badge}
+                          </span>
+                        )}
+                        <h3 className={`font-black uppercase leading-tight ${featured ? "display-title text-5xl md:text-6xl" : "text-xl"}`}>
+                          {featured ? (
+                            <>
+                              <span className="metal-text">AI UGC </span>
+                              <span className="gold-fill-text">Ad Editing</span>
+                            </>
+                          ) : (
+                            service.title
+                          )}
+                        </h3>
+                        <p className={`mt-3 leading-7 text-white/60 ${featured ? "max-w-lg text-base md:text-lg" : "text-sm"}`}>{service.copy}</p>
+                        <div className="mt-5 flex flex-wrap gap-2">
+                          {service.tags.map((tag) => (
+                            <span key={tag} className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold text-white/60">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                        {featured && (
+                          <a
+                            href="#samples"
+                            className="btn-shine mt-7 inline-flex items-center gap-2 rounded-full bg-gold px-6 py-3 text-xs font-black uppercase tracking-wider text-black"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            Watch Samples
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </SpotlightCard>
                 </Reveal>
               );
             })}
@@ -1213,8 +1443,8 @@ export default function Home() {
       </section>
 
       {/* ── PORTFOLIO SLIDER ──────────────────────────────────────────────── */}
-      <section id="portfolio" className="relative overflow-hidden px-5 py-24 md:px-8 xl:px-12">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_50%,rgba(255,196,0,0.07),transparent_40rem)]" />
+      <section id="portfolio" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <div className="pointer-events-none absolute right-[5%] top-1/2 h-[480px] w-[480px] -translate-y-1/2 rounded-full bg-gold/[0.06] blur-[140px]" />
         <div className="relative mx-auto max-w-[1540px]">
 
           <AnimatePresence mode="wait" initial={false}>
@@ -1314,7 +1544,7 @@ export default function Home() {
 
       {/* ── AI CONTENT STYLES ─────────────────────────────────────────────── */}
       <section id="samples" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(255,196,0,0.08),transparent_36rem)]" />
+        <div className="pointer-events-none absolute left-1/2 top-24 h-[520px] w-[720px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
         <div className="relative mx-auto max-w-[1540px]">
           <Reveal className="mx-auto max-w-4xl text-center">
             <div className="flex justify-center">
@@ -1391,7 +1621,7 @@ export default function Home() {
 
       {/* ── EXPERIENCE ────────────────────────────────────────────────────── */}
       <section id="experience" className="relative px-5 py-24 md:px-8 xl:px-12">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(255,196,0,0.12),transparent_28rem)]" />
+        <div className="pointer-events-none absolute left-[5%] top-[20%] h-[460px] w-[460px] rounded-full bg-gold/[0.08] blur-[140px]" />
         <div className="relative mx-auto max-w-[1540px]">
           <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
             <Reveal>
@@ -1450,84 +1680,44 @@ export default function Home() {
       </section>
 
       {/* ── TESTIMONIALS ──────────────────────────────────────────────────── */}
-      <section id="testimonials" className="px-5 py-24 md:px-8 xl:px-12">
-        <div className="mx-auto max-w-[1540px]">
-          <div className="grid gap-12 lg:grid-cols-[0.35fr_0.65fr]">
-            <Reveal>
+      <section id="testimonials" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <div className="pointer-events-none absolute left-1/2 top-1/3 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
+        <div className="relative mx-auto max-w-[1400px]">
+          <Reveal className="mx-auto max-w-4xl text-center">
+            <div className="flex justify-center">
               <SectionEyebrow>Testimonials</SectionEyebrow>
-              <Heading white="Client" gold="Feedback" />
-
-              <div className="mt-8 inline-flex flex-col rounded-[8px] glass-card px-6 py-5">
-                <div className="flex items-end gap-3">
-                  <span className="display-title text-7xl text-gold">5.0</span>
-                  <div className="mb-2.5 flex text-gold">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Star key={i} className="h-5 w-5 fill-current" />
-                    ))}
-                  </div>
-                </div>
-                <p className="text-sm font-black uppercase tracking-wider text-white/70">
-                  100% Client Satisfaction
-                </p>
-                <p className="mt-1 text-xs text-white/40">
-                  Based on {testimonials.length}+ client reviews
-                </p>
-              </div>
-
-              <p className="mt-7 text-lg leading-8 text-white/70">
-                Here&apos;s what brands, businesses, and clients say about working with me and the results we&apos;ve achieved together.
-              </p>
-            </Reveal>
-
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {testimonials.map((testimonial, index) => (
-                <Reveal key={testimonial.client} delay={index * 0.05}>
-                  <div className="h-full rounded-[8px] glass-card p-7">
-                    <div className="mb-4 text-5xl font-black leading-none text-gold">&ldquo;</div>
-                    <p className="min-h-28 text-base leading-7 text-white/80">
-                      &ldquo;{testimonial.quote}&rdquo;
-                    </p>
-                    <div className="my-5 h-px bg-white/10" />
-                    <div className="flex items-center gap-4">
-                      <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full bg-white p-1.5">
-                        {testimonial.logo ? (
-                          <Image
-                            src={testimonial.logo}
-                            alt={`${testimonial.client} logo`}
-                            width={48}
-                            height={48}
-                            className="h-full w-full object-contain"
-                          />
-                        ) : (
-                          <span className="text-xs font-black text-black">
-                            {testimonial.client.slice(0, 3).toUpperCase()}
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <p className="text-sm font-black text-gold">{testimonial.client}</p>
-                        <p className="text-xs text-white/50">{testimonial.role}</p>
-                        <div className="mt-1 flex text-gold">
-                          {Array.from({ length: 5 }).map((_, i) => (
-                            <Star key={i} className="h-3 w-3 fill-current" />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </Reveal>
-              ))}
             </div>
-          </div>
+            <Heading white="Client" gold="Feedback" center />
+            <div className="mt-8 inline-flex flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-3 backdrop-blur sm:rounded-full">
+              <span className="display-title text-4xl text-gold">5.0</span>
+              <span className="flex text-gold">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star key={i} className="h-4 w-4 fill-current" />
+                ))}
+              </span>
+              <span className="hidden h-5 w-px bg-white/15 sm:block" />
+              <span className="text-xs font-bold uppercase tracking-[0.18em] text-white/60">
+                100% satisfaction · {testimonials.length} brands
+              </span>
+            </div>
+          </Reveal>
+
+          <Reveal delay={0.2} className="mt-14">
+            <FeaturedTestimonial />
+          </Reveal>
+        </div>
+
+        <div className="relative mt-16 space-y-5">
+          <TestimonialRow items={testimonials.slice(0, 6)} />
+          <TestimonialRow items={testimonials.slice(5)} reverse />
         </div>
       </section>
 
       {/* ── CONTACT ───────────────────────────────────────────────────────── */}
-      <section id="contact" className="relative overflow-hidden px-5 py-28 md:px-8 xl:px-12">
-        <div className="absolute inset-0 opacity-10">
+      <section id="contact" className="relative px-5 py-28 md:px-8 xl:px-12">
+        <div className="pointer-events-none absolute inset-0 opacity-10 [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)]">
           <Image src="/images/editing-setup.png" alt="" fill className="object-cover" />
         </div>
-        <div className="absolute inset-0 bg-gradient-to-b from-[#050505] via-[#050505]/60 to-[#050505]" />
         <motion.div
           className="absolute left-1/2 top-1/3 h-[520px] w-[520px] -translate-x-1/2 rounded-full bg-gold/10 blur-[140px]"
           animate={{ scale: [1, 1.15, 1], opacity: [0.6, 1, 0.6] }}
@@ -1600,7 +1790,7 @@ export default function Home() {
       </section>
 
       {/* ── FOOTER ────────────────────────────────────────────────────────── */}
-      <footer className="border-t border-white/5 px-5 py-8 md:px-8 xl:px-12">
+      <footer className="px-5 pb-10 pt-4 md:px-8 xl:px-12">
         <div className="mx-auto flex max-w-[1540px] flex-col items-center justify-between gap-4 text-sm text-white/40 md:flex-row">
           <a href="#home" className="display-title text-3xl text-white">
             KB<span className="text-gold">.</span>

@@ -29,8 +29,9 @@ body {
 }
 
 ::selection {
-  background: var(--gold);
-  color: var(--black);
+  background: rgba(255, 196, 0, 0.22);
+  color: #ffffff;
+  -webkit-text-fill-color: #ffffff;
 }
 
 .luxury-bg {
@@ -236,4 +237,31 @@ select:focus option:checked {
 }
 @media (prefers-reduced-motion: reduce) {
   .gold-sheen, .spin-border::before { animation: none; }
+}
+
+/* Testimonial rows */
+.marquee-track-slow {
+  animation: marquee 90s linear infinite;
+}
+.marquee-track-reverse {
+  animation: marquee 90s linear infinite reverse;
+}
+
+/* Cursor-following spotlight on cards */
+.spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(420px circle at var(--x, 50%) var(--y, 50%), rgba(255, 196, 0, 0.12), transparent 45%);
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+.spotlight:hover::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track-slow, .marquee-track-reverse { animation: none; }
 }
