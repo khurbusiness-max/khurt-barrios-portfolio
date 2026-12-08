@@ -390,6 +390,50 @@ function CountUp({ value }: { value: string }) {
   );
 }
 
+function LocalTime() {
+  const [t, setT] = useState("");
+  useEffect(() => {
+    const fmt = () =>
+      setT(new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" }).format(new Date()));
+    fmt();
+    const id = window.setInterval(fmt, 30000);
+    return () => window.clearInterval(id);
+  }, []);
+  if (!t) return null;
+  return (
+    <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300/60">
+      · {t} PH time
+    </span>
+  );
+}
+
+// Slim "trusted by" strip of real client logos, right under the hero.
+function TrustedBy() {
+  const list = brands.filter((b) => b.name !== "More Businesses" && b.name !== "ADSCrafters");
+  const row = [...list, ...list];
+  return (
+    <div className="relative border-y border-white/[0.06] bg-white/[0.015] py-5">
+      <div className="mx-auto flex max-w-[1400px] items-center gap-6 px-5 md:px-8 xl:px-12">
+        <p className="hidden shrink-0 text-[10px] font-bold uppercase tracking-[0.28em] text-white/40 md:block">
+          Trusted by <span className="text-gold">50+</span> brands
+        </p>
+        <div className="relative min-w-0 flex-1 overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]">
+          <div className="marquee-track-slow flex w-max items-center gap-10">
+            {row.map((b, i) => (
+              <span key={i} className="group flex items-center gap-3 whitespace-nowrap opacity-60 transition duration-500 hover:opacity-100">
+                <span className="relative h-8 w-8 overflow-hidden rounded-full bg-white ring-1 ring-white/10">
+                  <Image src={b.logo} alt="" fill sizes="32px" className="object-contain p-[3px]" />
+                </span>
+                <span className="text-xs font-black uppercase tracking-[0.18em] text-white/70 group-hover:text-white">{b.name}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Marquee({ items }: { items: string[] }) {
   const row = [...items, ...items];
   return (
@@ -719,7 +763,7 @@ function ContactForm() {
 
   return (
     <div className="spin-border relative overflow-hidden rounded-3xl p-5 shadow-[0_40px_120px_-40px_rgba(255,196,0,0.35)] md:p-9">
-      <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-gold/15 blur-[90px]" />
+      <div className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 bg-[radial-gradient(closest-side,rgba(255,196,0,0.135),transparent)] scale-[1.7]" />
 
       <div className="relative flex items-start justify-between gap-4">
         <div>
@@ -1499,7 +1543,7 @@ function Intro({ onDone }: { onDone: () => void }) {
                   transition={{ duration: 1.3, delay: INTRO.pop, ease: [0.16, 1, 0.3, 1] }}
                 />
                 <motion.span
-                  className="absolute h-[70vmin] w-[70vmin] rounded-full bg-gold/30 blur-[90px]"
+                  className="absolute h-[70vmin] w-[70vmin] bg-[radial-gradient(closest-side,rgba(255,196,0,0.270),transparent)] scale-[1.7]"
                   initial={{ opacity: 0, scale: 0.4 }}
                   animate={{ opacity: [0, 1, 0.6], scale: [0.4, 1.1, 1] }}
                   transition={{ duration: 1.6, delay: INTRO.pop, ease: premiumEase }}
@@ -1775,7 +1819,7 @@ function KineticBand({
     <section ref={ref} className={`relative overflow-hidden ${compact ? "py-16 md:py-28" : "py-32 md:py-44"}`}>
       <motion.div
         style={{ opacity: glow }}
-        className="pointer-events-none absolute left-1/2 top-1/2 h-[140px] w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold/15 blur-[70px] md:h-[520px] md:w-[900px] md:blur-[160px]"
+        className="pointer-events-none absolute left-1/2 top-1/2 h-[140px] w-[300px] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(255,196,0,0.135),transparent)] scale-[1.7] md:h-[520px] md:w-[900px]"
       />
       <motion.p style={{ x: x1 }} className="display-title whitespace-nowrap text-[18vw] uppercase leading-[0.85] text-white">
         {white} <span className="gold-fill-text gold-sheen">{gold}</span>
@@ -1943,56 +1987,40 @@ function SectionVideo({ src, base = 0.28 }: { src: string; base?: number }) {
     return () => io.disconnect();
   }, [src, wrap]);
 
-  // flashlight (desktop) / drifting light (touch)
+  // flashlight follows the cursor (desktop only, and only while this section is on screen).
+  // Touch devices get a CSS-only drifting glow, so no JS runs per frame there.
   useEffect(() => {
     const el = pin.current;
-    if (!el) return;
-    if (!window.matchMedia("(pointer: fine)").matches) {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      let loop = 0;
-      const seed = Math.random() * 10;
-      const step = (t: number) => {
-        const r = el.getBoundingClientRect();
-        const k = t / 1000 + seed;
-        el.style.setProperty("--fx", `${r.width * (0.5 + 0.36 * Math.sin(k / 2.3))}px`);
-        el.style.setProperty("--fy", `${r.height * (0.5 + 0.3 * Math.cos(k / 3.1))}px`);
-        loop = requestAnimationFrame(step);
-      };
-      const io = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting && !loop) loop = requestAnimationFrame(step);
-        if (!entry.isIntersecting && loop) {
-          cancelAnimationFrame(loop);
-          loop = 0;
-        }
-      });
-      io.observe(el);
-      return () => {
-        io.disconnect();
-        if (loop) cancelAnimationFrame(loop);
-      };
-    }
+    if (!el || !window.matchMedia("(pointer: fine)").matches) return;
     let raf = 0;
     let x = -9999;
     let y = -9999;
+    let live = false;
     const tick = () => {
       raf = 0;
       const r = el.getBoundingClientRect();
       el.style.setProperty("--fx", `${x - r.left}px`);
       el.style.setProperty("--fy", `${y - r.top}px`);
     };
+    const queue = () => {
+      if (live && !raf) raf = requestAnimationFrame(tick);
+    };
     const onMove = (e: PointerEvent) => {
       x = e.clientX;
       y = e.clientY;
-      if (!raf) raf = requestAnimationFrame(tick);
+      queue();
     };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(tick);
-    };
+    const io = new IntersectionObserver(([entry]) => {
+      live = entry.isIntersecting;
+      queue();
+    });
+    io.observe(el);
     window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", queue, { passive: true });
     return () => {
+      io.disconnect();
       window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", queue);
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
@@ -2151,7 +2179,7 @@ export default function Home() {
               data-lenis-prevent
               className="fixed inset-0 z-50 flex flex-col justify-center bg-[#050505] px-8 lg:hidden"
             >
-              <div className="pointer-events-none absolute right-0 top-1/4 h-72 w-72 rounded-full bg-gold/15 blur-[100px]" />
+              <div className="pointer-events-none absolute right-0 top-1/4 h-72 w-72 bg-[radial-gradient(closest-side,rgba(255,196,0,0.135),transparent)] scale-[1.7]" />
               {navItems.map((item, i) => (
                 <div key={item.href} className="overflow-hidden">
                   <motion.a
@@ -2198,7 +2226,7 @@ export default function Home() {
         {sparks.layer}
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#050505] to-transparent" />
         <motion.div
-          className="absolute right-[12%] top-[18%] h-[420px] w-[420px] rounded-full bg-gold/25 blur-[110px] md:h-[560px] md:w-[560px]"
+          className="absolute right-[12%] top-[18%] h-[420px] w-[420px] bg-[radial-gradient(closest-side,rgba(255,196,0,0.225),transparent)] scale-[1.7] md:h-[560px] md:w-[560px]"
           animate={{ scale: [1, 1.12, 1], opacity: [0.75, 1, 0.75] }}
           transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
         />
@@ -2289,7 +2317,7 @@ export default function Home() {
             transition={{ duration: 2, ease: premiumEase, delay: 0.6 }}
             className="relative z-30 mx-auto h-[440px] w-full max-w-[460px] sm:h-[540px] sm:max-w-[540px] lg:h-[calc(100svh-80px)] lg:max-h-[900px] lg:min-h-[620px] lg:max-w-none lg:self-end"
           >
-            <div className="absolute inset-x-[12%] bottom-[10%] top-[12%] rounded-full bg-gold/20 blur-[90px]" />
+            <div className="absolute inset-x-[12%] bottom-[10%] top-[12%] bg-[radial-gradient(closest-side,rgba(255,196,0,0.180),transparent)] scale-[1.7]" />
             <motion.div style={{ x: portraitX, y: portraitY }} className="absolute inset-0">
               <div className="hero-portrait-mask absolute inset-0">
                 <Image
@@ -2306,6 +2334,7 @@ export default function Home() {
         </div>
       </section>
 
+      <TrustedBy />
       <Marquee items={["AI UGC Ads", "VSLs", "Claymation", "AI Podcasts", "Talking Objects", "2D Animation", "Skeleton Explainers", "AI Singing", "Web & App Builds"]} />
 
       {/* ── OPENING KINETIC BAND ─────────────────────────────────────────── */}
@@ -2362,7 +2391,7 @@ export default function Home() {
       <section id="services" className="relative px-5 py-24 md:px-8 xl:px-12">
         <SectionVideo src="gold-code" base={0.26} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
-          <div className="pointer-events-none absolute left-1/2 top-40 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-gold/[0.05] blur-[150px]" />
+          <div className="pointer-events-none absolute left-1/2 top-40 h-[420px] w-[820px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(255,196,0,0.045),transparent)] scale-[1.7]" />
         </Parallax>
         <div className="relative mx-auto max-w-[1400px]">
           <Reveal className="mx-auto max-w-4xl text-center">
@@ -2454,8 +2483,8 @@ export default function Home() {
       <section id="portfolio" className="relative px-5 py-24 md:px-8 xl:px-12">
         <SectionVideo src="gold-grid" base={0.3} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
-          <div className="pointer-events-none absolute right-[5%] top-40 h-[480px] w-[480px] rounded-full bg-gold/[0.06] blur-[140px]" />
-          <div className="pointer-events-none absolute bottom-40 left-[8%] h-[520px] w-[620px] rounded-full bg-gold/[0.05] blur-[150px]" />
+          <div className="pointer-events-none absolute right-[5%] top-40 h-[480px] w-[480px] bg-[radial-gradient(closest-side,rgba(255,196,0,0.054),transparent)] scale-[1.7]" />
+          <div className="pointer-events-none absolute bottom-40 left-[8%] h-[520px] w-[620px] bg-[radial-gradient(closest-side,rgba(255,196,0,0.045),transparent)] scale-[1.7]" />
         </Parallax>
         <div className="relative mx-auto max-w-[1400px]">
           <Reveal className="mx-auto max-w-4xl text-center">
@@ -2673,7 +2702,7 @@ export default function Home() {
       <section id="experience" className="relative px-5 py-24 md:px-8 xl:px-12">
         <SectionVideo src="gold-swirl" />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
-          <div className="pointer-events-none absolute left-[5%] top-[20%] h-[460px] w-[460px] rounded-full bg-gold/[0.08] blur-[140px]" />
+          <div className="pointer-events-none absolute left-[5%] top-[20%] h-[460px] w-[460px] bg-[radial-gradient(closest-side,rgba(255,196,0,0.072),transparent)] scale-[1.7]" />
         </Parallax>
         <div className="relative mx-auto max-w-[1540px]">
           <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
@@ -2736,7 +2765,7 @@ export default function Home() {
       <section id="testimonials" className="relative px-5 py-24 md:px-8 xl:px-12">
         <SectionVideo src="gold-code" base={0.2} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
-          <div className="pointer-events-none absolute left-1/2 top-1/3 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
+          <div className="pointer-events-none absolute left-1/2 top-1/3 h-[480px] w-[760px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(255,196,0,0.054),transparent)] scale-[1.7]" />
         </Parallax>
         <div className="relative mx-auto max-w-[1400px]">
           <Reveal className="mx-auto max-w-4xl text-center">
@@ -2785,7 +2814,7 @@ export default function Home() {
           <Image src="/images/editing-setup.png" alt="" fill className="object-cover" />
         </div>
         <motion.div
-          className="absolute left-1/2 top-1/3 h-[520px] w-[520px] -translate-x-1/2 rounded-full bg-gold/10 blur-[140px]"
+          className="absolute left-1/2 top-1/3 h-[520px] w-[520px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(255,196,0,0.090),transparent)] scale-[1.7]"
           animate={{ scale: [1, 1.15, 1], opacity: [0.6, 1, 0.6] }}
           transition={{ duration: 12, repeat: Infinity, ease: "easeInOut" }}
         />
@@ -2798,6 +2827,7 @@ export default function Home() {
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
               </span>
               <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300">Available for new projects</span>
+              <LocalTime />
             </div>
             <h2 className="display-title text-5xl uppercase sm:text-6xl md:text-7xl xl:text-8xl">
               <span className="metal-text block">Let&apos;s Create</span>

@@ -47,7 +47,6 @@ body {
   inset: 0;
   z-index: 60;
   opacity: 0.12;
-  mix-blend-mode: screen;
   background-image:
     radial-gradient(circle at 20% 30%, rgba(255, 196, 0, 0.8) 0 1px, transparent 1px),
     radial-gradient(circle at 70% 60%, rgba(255, 255, 255, 0.45) 0 1px, transparent 1px);
@@ -336,8 +335,27 @@ html.custom-cursor textarea {
 .section-video-glow {
   background: radial-gradient(circle calc(var(--fr) * 1.2) at var(--fx) var(--fy), rgba(255,196,0,0.08), transparent 70%);
 }
-@media (hover: none) {
-  .section-video-pin { --fr: 210px; }
+/* Touch: no per-frame mask repaint. Static dimmed video + a compositor-only drifting glow */
+@media (hover: none), (pointer: coarse) {
+  .section-video-media {
+    -webkit-mask-image: none;
+    mask-image: none;
+    opacity: calc(var(--base) + 0.14);
+  }
+  .section-video-glow {
+    inset: -25%;
+    background: radial-gradient(circle 240px at 50% 50%, rgba(255,196,0,0.12), transparent 70%);
+    animation: glow-drift 16s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+}
+@keyframes glow-drift {
+  0% { transform: translate3d(-18%, -12%, 0); }
+  50% { transform: translate3d(14%, 6%, 0); }
+  100% { transform: translate3d(-6%, 16%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-video-glow { animation: none !important; }
 }
 
 /* ── LIGHT THEME (hand-tuned; utility colours come from theme-light.css) ── */
