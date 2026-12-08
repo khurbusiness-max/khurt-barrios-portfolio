@@ -1424,15 +1424,13 @@ const LIGHT_TRAILS = [
   { d: "M -100 820 C 400 640 600 120 1000 160 S 1500 420 1740 300", delay: 1.55, dur: 1.5, w: 1.8 },
 ];
 
-// Intro timeline (seconds from when the hand video starts playing)
-const INTRO = { pop: 1.75, fadeVideo: 2.9, load: 2.7, loadDur: 2.1, beam: 4.85, flash: 5.3, end: 5.7 };
+// Intro timeline (seconds)
+const INTRO = { pop: 0.35, load: 1.2, loadDur: 2.1, beam: 3.35, flash: 3.8, end: 4.2 };
 
 function Intro({ onDone }: { onDone: () => void }) {
   const [show, setShow] = useState(true);
   const [started, setStarted] = useState(false);
   const [count, setCount] = useState(0);
-  const [wide, setWide] = useState(true);
-  const vid = useRef<HTMLVideoElement>(null);
 
   // decide + lock scrolling
   useEffect(() => {
@@ -1446,13 +1444,11 @@ function Intro({ onDone }: { onDone: () => void }) {
       onDone();
       return;
     }
-    setWide(window.innerWidth / window.innerHeight > 0.9);
     window.__lenis?.stop();
     document.documentElement.style.overflow = "hidden";
-    // if the video can't start quickly, run the timeline anyway
-    const fallback = window.setTimeout(() => setStarted(true), 1600);
+    const go = window.setTimeout(() => setStarted(true), 150);
     return () => {
-      window.clearTimeout(fallback);
+      window.clearTimeout(go);
       document.documentElement.style.overflow = "";
     };
   }, [onDone]);
@@ -1481,8 +1477,6 @@ function Intro({ onDone }: { onDone: () => void }) {
     };
   }, [started, onDone]);
 
-  const src = wide ? "/bg/intro-wide" : "/bg/intro-tall";
-
   return (
     <AnimatePresence>
       {show && (
@@ -1492,22 +1486,6 @@ function Intro({ onDone }: { onDone: () => void }) {
           exit={{ opacity: 0 }}
           transition={{ duration: 1.1, ease: [0.4, 0, 0.2, 1] }}
         >
-          {/* 1 — the human & AI hands reach and touch */}
-          <motion.video
-            ref={vid}
-            key={src}
-            src={`${src}.mp4`}
-            poster={`${src}.jpg`}
-            muted
-            playsInline
-            autoPlay
-            preload="auto"
-            onPlaying={() => setStarted(true)}
-            className="absolute inset-0 h-full w-full object-cover"
-            initial={{ opacity: 1, scale: 1 }}
-            animate={started ? { opacity: [1, 1, 0.22], scale: [1, 1.04, 1.12] } : { opacity: 1 }}
-            transition={{ duration: INTRO.fadeVideo + 0.9, times: [0, INTRO.fadeVideo / (INTRO.fadeVideo + 0.9), 1], ease: "easeInOut" }}
-          />
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(5,5,5,0.75)_100%)]" />
 
           {started && (
@@ -1937,6 +1915,106 @@ function useSparkBursts() {
   return { onPointerDown, layer };
 }
 
+// Ambient background video per section. It stays pinned to the screen while the
+// section scrolls, is softly visible, and the cursor "flashlight" brightens it.
+function SectionVideo({ src, base = 0.28 }: { src: string; base?: number }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const pin = useRef<HTMLDivElement>(null);
+  const vid = useRef<HTMLVideoElement>(null);
+
+  // play only while on screen
+  useEffect(() => {
+    const el = wrap.current;
+    const v = vid.current;
+    if (!el || !v) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          if (!v.src) v.src = `/bg/${src}.mp4`;
+          if (!reduced) v.play().catch(() => {});
+        } else {
+          v.pause();
+        }
+      },
+      { rootMargin: "300px 0px" }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [src, wrap]);
+
+  // flashlight (desktop) / drifting light (touch)
+  useEffect(() => {
+    const el = pin.current;
+    if (!el) return;
+    if (!window.matchMedia("(pointer: fine)").matches) {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      let loop = 0;
+      const seed = Math.random() * 10;
+      const step = (t: number) => {
+        const r = el.getBoundingClientRect();
+        const k = t / 1000 + seed;
+        el.style.setProperty("--fx", `${r.width * (0.5 + 0.36 * Math.sin(k / 2.3))}px`);
+        el.style.setProperty("--fy", `${r.height * (0.5 + 0.3 * Math.cos(k / 3.1))}px`);
+        loop = requestAnimationFrame(step);
+      };
+      const io = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting && !loop) loop = requestAnimationFrame(step);
+        if (!entry.isIntersecting && loop) {
+          cancelAnimationFrame(loop);
+          loop = 0;
+        }
+      });
+      io.observe(el);
+      return () => {
+        io.disconnect();
+        if (loop) cancelAnimationFrame(loop);
+      };
+    }
+    let raf = 0;
+    let x = -9999;
+    let y = -9999;
+    const tick = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty("--fx", `${x - r.left}px`);
+      el.style.setProperty("--fy", `${y - r.top}px`);
+    };
+    const onMove = (e: PointerEvent) => {
+      x = e.clientX;
+      y = e.clientY;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  return (
+    <div ref={wrap} aria-hidden="true" className="section-video pointer-events-none absolute inset-0">
+      <div ref={pin} style={{ ["--base" as string]: base }} className="section-video-pin sticky top-0 h-[100svh] w-full overflow-hidden">
+        <video
+          ref={vid}
+          poster={`/bg/${src}.jpg`}
+          muted
+          loop
+          playsInline
+          preload="none"
+          className="section-video-media absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="section-video-glow absolute inset-0" />
+      </div>
+    </div>
+  );
+}
+
 // ─── MAIN PAGE ─────────────────────────────────────────────────────────────────
 
 export default function Home() {
@@ -2115,6 +2193,7 @@ export default function Home() {
         onPointerDown={sparks.onPointerDown}
         className="relative overflow-hidden pt-24 lg:flex lg:min-h-[100svh] lg:items-center lg:pt-20"
       >
+        <SectionVideo src="gold-swirl" base={0.62} />
         <div className="absolute inset-0 bg-[linear-gradient(90deg,#050505_0%,rgba(5,5,5,0.94)_38%,rgba(5,5,5,0.45)_70%,rgba(5,5,5,0.85)_100%)]" />
         {sparks.layer}
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#050505] to-transparent" />
@@ -2242,6 +2321,7 @@ export default function Home() {
 
       {/* ── ABOUT ─────────────────────────────────────────────────────────── */}
       <section id="about" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionVideo src="gold-grid" base={0.22} />
         <div className="mx-auto max-w-[1540px]">
           <Reveal>
             <SectionEyebrow>About Me</SectionEyebrow>
@@ -2280,6 +2360,7 @@ export default function Home() {
 
       {/* ── SERVICES ──────────────────────────────────────────────────────── */}
       <section id="services" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionVideo src="gold-code" base={0.26} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-1/2 top-40 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-gold/[0.05] blur-[150px]" />
         </Parallax>
@@ -2371,6 +2452,7 @@ export default function Home() {
 
       {/* ── WORK: PORTFOLIO + SAMPLES (combined) ──────────────────────────── */}
       <section id="portfolio" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionVideo src="gold-grid" base={0.3} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute right-[5%] top-40 h-[480px] w-[480px] rounded-full bg-gold/[0.06] blur-[140px]" />
           <div className="pointer-events-none absolute bottom-40 left-[8%] h-[520px] w-[620px] rounded-full bg-gold/[0.05] blur-[150px]" />
@@ -2589,6 +2671,7 @@ export default function Home() {
 
       {/* ── EXPERIENCE ────────────────────────────────────────────────────── */}
       <section id="experience" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionVideo src="gold-swirl" />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-[5%] top-[20%] h-[460px] w-[460px] rounded-full bg-gold/[0.08] blur-[140px]" />
         </Parallax>
@@ -2651,6 +2734,7 @@ export default function Home() {
 
       {/* ── TESTIMONIALS ──────────────────────────────────────────────────── */}
       <section id="testimonials" className="relative px-5 py-24 md:px-8 xl:px-12">
+        <SectionVideo src="gold-code" base={0.2} />
         <Parallax speed={0.7} className="pointer-events-none absolute inset-0">
           <div className="pointer-events-none absolute left-1/2 top-1/3 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-gold/[0.06] blur-[150px]" />
         </Parallax>
@@ -2696,6 +2780,7 @@ export default function Home() {
 
       {/* ── CONTACT ───────────────────────────────────────────────────────── */}
       <section id="contact" className="relative px-5 py-28 md:px-8 xl:px-12">
+        <SectionVideo src="gold-swirl" base={0.24} />
         <div className="pointer-events-none absolute inset-0 opacity-10 [mask-image:linear-gradient(to_bottom,transparent,black_30%,black_70%,transparent)]">
           <Image src="/images/editing-setup.png" alt="" fill className="object-cover" />
         </div>
