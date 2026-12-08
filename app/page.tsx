@@ -2072,7 +2072,7 @@ export default function Home() {
   const slide = portfolioSlides[currentSlide];
 
   return (
-    <main className="noise luxury-bg min-h-screen overflow-hidden">
+    <main className="noise luxury-bg min-h-screen overflow-clip">
       <Intro onDone={finishIntro} />
       <CustomCursor />
       <SideRibbon active={active} />
